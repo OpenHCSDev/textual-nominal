@@ -19,7 +19,7 @@ from metaclass_registry.descendants import Descendants
 from metaclass_registry.own_declarations import OwnDeclarations
 from rich.style import NULL_STYLE, Style as RichStyle
 from ui_theme.catalog import DARK_PALETTE, LIGHT_PALETTE, SCHEMES
-from ui_theme.colour import Rgb, TerminalOwnedPalette
+from ui_theme.colour import AnsiColour, Rgb, TerminalDefault, TerminalOwnedPalette
 from ui_theme.scheme import (
     AccentColour,
     AlternateRowToneColour,
@@ -66,7 +66,9 @@ from ui_theme.scheme import (
     SuccessColour,
     SurfaceColour,
     SurfaceHoverColour,
+    TextStyle,
     ThemeColour,
+    ThemeTextStyle,
     WarningColour,
 )
 
@@ -77,6 +79,7 @@ from textual.engine.scalars import AlignHorizontal, Edges, EdgeType, EMPTY_EDGES
 from textual.geometry import NULL_SPACING, Spacing
 
 ColourRef = type[ThemeColour] | Color | None
+EmphasisRef = RichStyle | type[ThemeTextStyle] | None
 
 BOLD_STYLE = RichStyle(bold=True)
 DIM_STYLE = RichStyle(dim=True)
@@ -135,11 +138,34 @@ _UNSTATED_ELEMENT_FALLBACKS: dict[type[ElementColour], type[ThemeColour]] = {
 }
 
 
+def resolve_emphasis_ref(ref: EmphasisRef, scheme: ColourScheme) -> RichStyle:
+    if ref is None:
+        return NULL_STYLE
+    if isinstance(ref, RichStyle):
+        return ref
+    val = scheme.resolved_elements.get(ref, TextStyle.NONE)
+    return REVERSE_STYLE if val is TextStyle.REVERSE else NULL_STYLE
+
+
 def resolve_colour_ref(ref: ColourRef, scheme: ColourScheme) -> Color | None:
     if ref is None:
         return None
     if isinstance(ref, Color):
         return ref
+    if scheme.from_terminal:
+        direct = scheme.resolved_colours.get(ref) or scheme.resolved_elements.get(ref)
+        if isinstance(direct, TerminalDefault):
+            return Color(0, 0, 0, ansi=-1)
+        if isinstance(direct, AnsiColour):
+            return Color(0, 0, 0, ansi=direct.index)
+        if isinstance(direct, Rgb):
+            return rgb_to_color(direct)
+        if issubclass(ref, ElementColour):
+            fallback = _UNSTATED_ELEMENT_FALLBACKS.get(ref, ForegroundColour)
+            return resolve_colour_ref(fallback, scheme)
+        if issubclass(ref, LayerColour):
+            return resolve_colour_ref(_UNSTATED_LAYER_FALLBACKS.get(ref, SidebarToneColour), scheme)
+        return Color(0, 0, 0, ansi=-1)
     prepared = bindable_scheme(scheme)
     if issubclass(ref, ElementColour):
         if ref in prepared.elements:
@@ -305,7 +331,7 @@ class Material:
     surface_alpha: float = 1.0
     ink: ColourRef = None
     tint: Color | None = None
-    emphasis: RichStyle | None = None
+    emphasis: EmphasisRef = None
     ink_alpha: float | None = None
     layer_alpha: float | None = None
     auto_contrast: bool | None = None
@@ -317,10 +343,10 @@ class Material:
     border_subtitle_align: AlignHorizontal | None = None
     border_title_ink: ColourRef = None
     border_title_surface: ColourRef = None
-    border_title_emphasis: RichStyle | None = None
+    border_title_emphasis: EmphasisRef = None
     border_subtitle_ink: ColourRef = None
     border_subtitle_surface: ColourRef = None
-    border_subtitle_emphasis: RichStyle | None = None
+    border_subtitle_emphasis: EmphasisRef = None
 
     def overlay(self, upper: Material | None) -> Material:
         """Compose `upper` over `self` in C3 base-to-derived MRO order."""
@@ -328,13 +354,15 @@ class Material:
             return self
         if self == EMPTY_MATERIAL:
             return upper
-        merged_emphasis: RichStyle | None
+        merged_emphasis: EmphasisRef
         if self.emphasis is None:
             merged_emphasis = upper.emphasis
         elif upper.emphasis is None:
             merged_emphasis = self.emphasis
-        else:
+        elif isinstance(self.emphasis, RichStyle) and isinstance(upper.emphasis, RichStyle):
             merged_emphasis = self.emphasis + upper.emphasis
+        else:
+            merged_emphasis = upper.emphasis
         has_new_surface = upper.surface is not None
         return Material(
             surface=upper.surface if has_new_surface else self.surface,
@@ -446,31 +474,30 @@ _BOUND_MATERIAL_CACHE: dict[tuple[Material, str], tuple[ColourScheme, BoundMater
 
 
 def _bind_material_uncached(material: Material, scheme: ColourScheme) -> BoundMaterial:
-    prepared = bindable_scheme(scheme)
-    bg = resolve_colour_ref(material.surface, prepared)
+    bg = resolve_colour_ref(material.surface, scheme)
     if bg is not None and material.surface_alpha != 1.0:
         bg = bg.multiply_alpha(material.surface_alpha)
-    fg = resolve_colour_ref(material.ink, prepared)
+    fg = resolve_colour_ref(material.ink, scheme)
     tint = TRANSPARENT if material.tint is None else material.tint
-    emphasis = NULL_STYLE if material.emphasis is None else material.emphasis
+    emphasis = resolve_emphasis_ref(material.emphasis, scheme)
     ink_alpha = 1.0 if material.ink_alpha is None else material.ink_alpha
     layer_alpha = 1.0 if material.layer_alpha is None else material.layer_alpha
     auto_color = bool(material.auto_contrast)
-    border = EMPTY_EDGES if material.border is None else material.border.resolve(prepared)
-    outline = EMPTY_EDGES if material.outline is None else material.outline.resolve(prepared)
+    border = EMPTY_EDGES if material.border is None else material.border.resolve(scheme)
+    outline = EMPTY_EDGES if material.outline is None else material.outline.resolve(scheme)
     resolved_hatch: tuple[str, Color] | None = None
     if material.hatch is not None:
         glyph, hatch_ref = material.hatch
-        resolved_hatch = (glyph, resolve_colour_or(hatch_ref, prepared, TRANSPARENT))
+        resolved_hatch = (glyph, resolve_colour_or(hatch_ref, scheme, TRANSPARENT))
 
-    default_fg = resolve_colour_or(ForegroundColour, prepared, Color(224, 224, 224))
-    accent = resolve_colour_or(AccentColour, prepared, default_fg)
-    primary = resolve_colour_or(PrimaryColour, prepared, accent)
+    default_fg = resolve_colour_or(ForegroundColour, scheme, Color(224, 224, 224))
+    accent = resolve_colour_or(AccentColour, scheme, default_fg)
+    primary = resolve_colour_or(PrimaryColour, scheme, accent)
 
-    title_fg = resolve_colour_ref(material.border_title_ink, prepared)
-    title_bg = resolve_colour_or(material.border_title_surface, prepared, TRANSPARENT)
-    sub_fg = resolve_colour_ref(material.border_subtitle_ink, prepared)
-    sub_bg = resolve_colour_or(material.border_subtitle_surface, prepared, TRANSPARENT)
+    title_fg = resolve_colour_ref(material.border_title_ink, scheme)
+    title_bg = resolve_colour_or(material.border_title_surface, scheme, TRANSPARENT)
+    sub_fg = resolve_colour_ref(material.border_subtitle_ink, scheme)
+    sub_bg = resolve_colour_or(material.border_subtitle_surface, scheme, TRANSPARENT)
 
     return BoundMaterial(
         _foreground=fg,
@@ -490,11 +517,11 @@ def _bind_material_uncached(material: Material, scheme: ColourScheme) -> BoundMa
         padding=NULL_SPACING if material.padding is None else material.padding,
         border_title_color=default_fg if title_fg is None else title_fg,
         border_title_background=title_bg,
-        border_title_style=NULL_STYLE if material.border_title_emphasis is None else material.border_title_emphasis,
+        border_title_style=resolve_emphasis_ref(material.border_title_emphasis, scheme),
         auto_border_title_color=title_fg is None,
         border_subtitle_color=default_fg if sub_fg is None else sub_fg,
         border_subtitle_background=sub_bg,
-        border_subtitle_style=NULL_STYLE if material.border_subtitle_emphasis is None else material.border_subtitle_emphasis,
+        border_subtitle_style=resolve_emphasis_ref(material.border_subtitle_emphasis, scheme),
         auto_border_subtitle_color=sub_fg is None,
         link_color=accent,
         link_background=TRANSPARENT,
@@ -504,13 +531,13 @@ def _bind_material_uncached(material: Material, scheme: ColourScheme) -> BoundMa
         link_background_hover=primary,
         link_style_hover=BOLD_STYLE,
         auto_link_color_hover=True,
-        scrollbar_color=resolve_colour_or(ScrollbarColour, prepared, primary),
-        scrollbar_color_hover=resolve_colour_or(ScrollbarHoverColour, prepared, accent),
-        scrollbar_color_active=resolve_colour_or(ScrollbarActiveColour, prepared, accent),
-        scrollbar_background=resolve_colour_or(ScrollbarBackgroundColour, prepared, TRANSPARENT),
-        scrollbar_background_hover=resolve_colour_or(ScrollbarBackgroundHoverColour, prepared, TRANSPARENT),
-        scrollbar_background_active=resolve_colour_or(ScrollbarBackgroundActiveColour, prepared, TRANSPARENT),
-        scrollbar_corner_color=resolve_colour_or(ScrollbarCornerColour, prepared, TRANSPARENT),
+        scrollbar_color=resolve_colour_or(ScrollbarColour, scheme, primary),
+        scrollbar_color_hover=resolve_colour_or(ScrollbarHoverColour, scheme, accent),
+        scrollbar_color_active=resolve_colour_or(ScrollbarActiveColour, scheme, accent),
+        scrollbar_background=resolve_colour_or(ScrollbarBackgroundColour, scheme, TRANSPARENT),
+        scrollbar_background_hover=resolve_colour_or(ScrollbarBackgroundHoverColour, scheme, TRANSPARENT),
+        scrollbar_background_active=resolve_colour_or(ScrollbarBackgroundActiveColour, scheme, TRANSPARENT),
+        scrollbar_corner_color=resolve_colour_or(ScrollbarCornerColour, scheme, TRANSPARENT),
     )
 
 
@@ -766,10 +793,18 @@ class Materialized(OwnDeclarations):
             override = look_mat if override is None else look_mat.overlay(override)
         return deck.select(self.interaction_flags(), override)
 
-    def resolve_part_material(self, part: SurfacePart | str) -> BoundMaterial:
+    def part_material(self, part: SurfacePart | str) -> Material:
         key_name = part.part_name if isinstance(part, SurfacePart) else part
         deck = type(self).compiled_shader_deck()
-        mat = deck.parts.get(key_name, EMPTY_MATERIAL)
+        if key_name not in deck.parts:
+            raise KeyError(f"No part shader {key_name!r} declared on {type(self).__name__}")
+        return deck.parts[key_name]
+
+    def resolve_part_material(self, part: SurfacePart | str) -> BoundMaterial:
+        try:
+            mat = self.part_material(part)
+        except KeyError:
+            mat = EMPTY_MATERIAL
         return bind_material(mat, self.active_colour_scheme())
 
 

@@ -286,22 +286,12 @@ class Entity(Materialized, SpatialHull, PaintNode, MessagePump, OwnDeclarations,
 
     def get_component_styles(self, *names: str | SurfacePart) -> BoundMaterial:
         scheme = self.active_colour_scheme()
-        deck = type(self).compiled_shader_deck()
-        acc = deck.parts.get(
-            names[0].part_name if isinstance(names[0], SurfacePart) else names[0]
-        ) if names else None
-        if names:
-            first_key = names[0].part_name if isinstance(names[0], SurfacePart) else names[0]
-            if first_key not in deck.parts:
-                raise KeyError(f"No part shader {first_key!r} declared on {type(self).__name__}")
-            acc = deck.parts[first_key]
-            for extra in names[1:]:
-                extra_key = extra.part_name if isinstance(extra, SurfacePart) else extra
-                if extra_key not in deck.parts:
-                    raise KeyError(f"No part shader {extra_key!r} declared on {type(self).__name__}")
-                acc = acc.overlay(deck.parts[extra_key])
-        from textual.engine.material import EMPTY_MATERIAL
+        from textual.engine.material import EMPTY_MATERIAL, Material
 
+        acc: Material | None = None
+        for extra in names:
+            part_mat = self.part_material(extra)
+            acc = part_mat if acc is None else acc.overlay(part_mat)
         return bind_material(EMPTY_MATERIAL if acc is None else acc, scheme)
 
     # --- Intrinsic Measurement & Container Helpers ---

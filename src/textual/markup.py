@@ -537,6 +537,18 @@ def substitute_references(
             yield token
 
 def _active_scheme_variable_tokens() -> dict[str, list[Token]]:
+    from ui_theme.scheme import (
+        AccentColour,
+        BackgroundColour,
+        ErrorColour,
+        ForegroundColour,
+        MutedColour,
+        PrimaryColour,
+        SecondaryColour,
+        SuccessColour,
+        WarningColour,
+    )
+
     try:
         scheme = active_app.get().colour_scheme
     except LookupError:
@@ -545,7 +557,32 @@ def _active_scheme_variable_tokens() -> dict[str, list[Token]]:
     for name, colour_cls in ThemeColour.__registry__.items():
         resolved = resolve_colour_ref(colour_cls, scheme)
         if resolved is not None:
-            raw_vars[name] = resolved.css
+            raw_vars[name] = resolved.hex
+    bg = resolve_colour_ref(BackgroundColour, scheme) or Color(0, 0, 0)
+    fg = resolve_colour_ref(ForegroundColour, scheme) or Color(224, 224, 224)
+    muted = resolve_colour_ref(MutedColour, scheme) or fg
+    raw_vars.setdefault("text", fg.hex)
+    raw_vars.setdefault("text-muted", muted.hex)
+    raw_vars.setdefault(
+        "text-disabled",
+        (fg if fg.ansi is not None or bg.ansi is not None else bg.blend(fg, 0.38)).hex,
+    )
+    for role_name, role_cls in (
+        ("primary", PrimaryColour),
+        ("secondary", SecondaryColour),
+        ("accent", AccentColour),
+        ("warning", WarningColour),
+        ("error", ErrorColour),
+        ("success", SuccessColour),
+    ):
+        role_col = resolve_colour_ref(role_cls, scheme) or fg
+        raw_vars.setdefault(f"text-{role_name}", role_col.hex)
+        muted_col = (
+            bg
+            if role_col.ansi is not None or bg.ansi is not None
+            else bg.blend(role_col, 0.15)
+        )
+        raw_vars.setdefault(f"{role_name}-muted", muted_col.hex)
     return tokenize_values(raw_vars)
 
 class MarkupError(Exception):

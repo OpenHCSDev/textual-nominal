@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import ClassVar
 from ui_theme.scheme import (
     AccentColour,
     BackgroundColour,
@@ -152,7 +153,6 @@ class Collapsible(Widget):
 
     hull_width = FILL
     hull_height = AUTO
-    hull_padding = Spacing(0, 0, 1, 0)
     hull_padding = Spacing(0, 0, 0, 1)
     material = Material(surface=SurfaceColour, border=BorderSpec(edge='hkey', colour=BackgroundColour, right_edge='', right_colour=TRANSPARENT, bottom_edge='', bottom_colour=TRANSPARENT, left_edge='', left_colour=TRANSPARENT))
 
@@ -192,6 +192,8 @@ class Collapsible(Widget):
         [`Collapsible`][textual.widgets.Collapsible] or in a parent widget in the DOM.
         """
 
+    Title: ClassVar[type[CollapsibleTitle]] = CollapsibleTitle
+
     class Contents(Container):
         """The disclosed body: full width, its content's height, indented under the title.
 
@@ -229,7 +231,7 @@ class Collapsible(Widget):
             disabled: Whether the collapsible is disabled or not.
         """
         super().__init__(name=name, id=id, disabled=disabled)
-        self._title = CollapsibleTitle(
+        self._title = self.Title(
             label=title,
             collapsed_symbol=collapsed_symbol,
             expanded_symbol=expanded_symbol,

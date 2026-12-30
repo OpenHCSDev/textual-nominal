@@ -86,3 +86,60 @@ async def test_collapsible_and_focus_within_view_mount() -> None:
         inp.focus()
         await pilot.pause()
         assert app.query_one(_CustomView).has_focus_within
+
+
+
+def test_ansi_scheme_markup_tokens_part_material_and_collapsible_title() -> None:
+    from textual.color import Color
+    from textual.content import Content
+    from textual.engine import (
+        DEFAULT_SCHEME,
+        SCHEME_BY_NAME,
+        HiddenScrollbars,
+        Material,
+        ScrollViewport,
+        SplitBottom,
+        SurfacePart,
+        bind_material,
+        resolve_colour_ref,
+    )
+    from textual.markup import parse_style
+    from textual.widget import Widget
+    from textual.widgets import Collapsible
+    from textual.widgets._collapsible import CollapsibleTitle
+    from ui_theme.scheme import AccentColour, BlockCursorTextStyle, ForegroundColour, PrimaryColour
+
+    ansi_dark = SCHEME_BY_NAME["ansi-dark"]
+    assert resolve_colour_ref(ForegroundColour, ansi_dark) == Color(0, 0, 0, ansi=-1)
+    assert resolve_colour_ref(PrimaryColour, ansi_dark) == Color(0, 0, 0, ansi=4)
+    assert parse_style("bold $text-primary") is not None
+    assert parse_style("$text-error on $error-muted") is not None
+    assert Content.from_markup("[bold $text-warning]Alert[/]") is not None
+    assert bind_material(Material(emphasis=BlockCursorTextStyle), DEFAULT_SCHEME) is not None
+
+    class DemoPart(SurfacePart, prefix="demo-part"):
+        BADGE = "badge"
+
+    class DynamicPartWidget(ScrollViewport, HiddenScrollbars, SplitBottom, Widget):
+        active: bool = False
+        part_materials = {DemoPart.BADGE: Material(ink=PrimaryColour)}
+
+        def part_material(self, part: SurfacePart | str) -> Material:
+            base = super().part_material(part)
+            return base.overlay(Material(ink=AccentColour)) if self.active else base
+
+    w = DynamicPartWidget()
+    assert w.hull_overflow_x == "scroll" and w.vertical_scrollbar_size == 0 and w.hull_split == "bottom"
+    c_rest = w.get_component_styles(DemoPart.BADGE).color
+    w.active = True
+    c_active = w.get_component_styles(DemoPart.BADGE).color
+    assert c_rest != c_active
+
+    class CustomTitle(CollapsibleTitle):
+        pass
+
+    class CustomCollapsible(Collapsible):
+        Title = CustomTitle
+
+    col = CustomCollapsible(title="Section")
+    assert isinstance(col._title, CustomTitle)

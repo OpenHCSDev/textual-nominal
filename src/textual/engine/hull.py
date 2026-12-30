@@ -859,3 +859,21 @@ class StableGutter(SpatialHull):
 
 class DialogMaxHeight(VerticalViewport):
     hull_max_height = Scalar(45.0, Unit.VIEW_HEIGHT, Unit.WIDTH)
+
+
+class ScrollViewport(SpatialHull):
+    hull_overflow_x = "scroll"
+    hull_overflow_y = "scroll"
+
+
+class HiddenScrollbars(SpatialHull):
+    vertical_scrollbar_size = 0
+    horizontal_scrollbar_size = 0
+
+
+class SplitTop(SpatialHull):
+    hull_split = "top"
+
+
+class SplitBottom(SpatialHull):
+    hull_split = "bottom"
