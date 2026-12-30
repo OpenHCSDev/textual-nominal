@@ -321,8 +321,10 @@ class _PrintCapture:
 
 
 @rich.repr.auto
-class App(BackgroundTone, Generic[ReturnType], Entity):
+class App(Generic[ReturnType], Entity):
     """The base class for Textual Applications."""
+
+    material = BackgroundTone.material
 
     _running_apps: ClassVar[WeakKeyDictionary[App[Any], int]] = WeakKeyDictionary()
 

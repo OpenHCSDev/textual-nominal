@@ -1,24 +1,9 @@
-"""Spatial container archetypes composed via C3 multiple inheritance."""
+"""Spatial container archetypes with clean C3 trait composition."""
 from __future__ import annotations
-
 
 from formbridge.navigation_commands import ScrollCommand
 
-from textual.engine.hull import (
-    AutoHeight,
-    AutoViewport,
-    AutoWidth,
-    CenteredHull,
-    ClippedHull,
-    FillHeight,
-    FillWidth,
-    FullViewport,
-    HorizontalCentered,
-    HorizontalViewport,
-    VerticalMiddle,
-    VerticalViewport,
-)
-from textual.engine.scalars import Scalar
+from textual.engine.scalars import AUTO, FILL
 from textual.layouts.grid import GridLayout
 from textual.layouts.horizontal import HorizontalLayout
 from textual.layouts.vertical import VerticalLayout
@@ -43,13 +28,16 @@ class GridContainer(Widget):
     DEFAULT_LAYOUT = GridLayout
 
 
-class Container(FullViewport, ClippedHull, VerticalContainer):
+class Container(VerticalContainer):
     """Full-viewport clipped vertical container."""
+
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "hidden"
 
 
 class ScrollableContainer(
-    FullViewport,
-    AutoViewport,
     VerticalContainer,
     can_focus=True,
     key_families=(ScrollCommand,),
@@ -57,6 +45,10 @@ class ScrollableContainer(
     """Focusable two-axis scrollable viewport container."""
 
     ALLOW_MAXIMIZE = False
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "auto"
+    hull_overflow_y = "auto"
 
     def __init__(
         self,
@@ -80,58 +72,106 @@ class ScrollableContainer(
         return super().allow_maximize if self.can_maximize is None else self.can_maximize
 
 
-class Vertical(FullViewport, VerticalViewport, VerticalContainer):
+class Vertical(VerticalContainer):
     """Full-viewport vertically scrollable column container."""
 
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "auto"
 
-class VerticalGroup(FillWidth, AutoHeight, ClippedHull, VerticalContainer):
+
+class VerticalGroup(VerticalContainer):
     """Auto-height full-width vertical stack."""
 
+    hull_width = FILL
+    hull_height = AUTO
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "hidden"
 
-class Horizontal(FullViewport, HorizontalViewport, HorizontalContainer):
+
+class Horizontal(HorizontalContainer):
     """Full-viewport horizontally scrollable row container."""
 
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "auto"
+    hull_overflow_y = "hidden"
 
-class HorizontalGroup(AutoWidth, AutoHeight, ClippedHull, HorizontalContainer):
+
+class HorizontalGroup(HorizontalContainer):
     """Intrinsic-height horizontal row group."""
 
-    hull_width = Scalar.parse("1fr")
+    hull_width = FILL
+    hull_height = AUTO
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "hidden"
 
 
-class VerticalScroll(VerticalViewport, ScrollableContainer):
+class VerticalScroll(ScrollableContainer):
     """Focusable vertical-only scroll viewport."""
 
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "auto"
 
-class HorizontalScroll(HorizontalViewport, ScrollableContainer):
+
+class HorizontalScroll(ScrollableContainer):
     """Focusable horizontal-only scroll viewport."""
 
     DEFAULT_LAYOUT = HorizontalLayout
+    hull_overflow_x = "auto"
+    hull_overflow_y = "hidden"
 
 
-class Center(FillWidth, AutoHeight, HorizontalCentered, VerticalContainer):
+class Center(VerticalContainer):
     """Horizontally centers child surfaces across available width."""
 
+    hull_width = FILL
+    hull_height = AUTO
+    hull_align_horizontal = "center"
 
-class Right(FillWidth, AutoHeight, VerticalContainer):
+
+class Right(VerticalContainer):
     """Right-aligns child surfaces across available width."""
 
+    hull_width = FILL
+    hull_height = AUTO
     hull_align_horizontal = "right"
 
 
-class Middle(AutoWidth, FillHeight, VerticalMiddle, VerticalContainer):
+class Middle(VerticalContainer):
     """Vertically centers child surfaces within available height."""
 
+    hull_width = AUTO
+    hull_height = FILL
+    hull_align_vertical = "middle"
 
-class CenterMiddle(FullViewport, CenteredHull, VerticalContainer):
+
+class CenterMiddle(VerticalContainer):
     """Centers child surfaces on both axes across the full viewport."""
 
+    hull_width = FILL
+    hull_height = FILL
+    hull_align_horizontal = "center"
+    hull_align_vertical = "middle"
 
-class Grid(FullViewport, AutoViewport, GridContainer):
+
+class Grid(GridContainer):
     """Full-viewport 2D grid container."""
 
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "auto"
+    hull_overflow_y = "auto"
 
-class ItemGrid(FullViewport, AutoViewport, GridContainer):
+
+class ItemGrid(GridContainer):
     """Responsive grid container sizing column count from minimum/maximum cell width."""
+
+    hull_width = FILL
+    hull_height = FILL
+    hull_overflow_x = "auto"
+    hull_overflow_y = "auto"
 
     def __init__(
         self,

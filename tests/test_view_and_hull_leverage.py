@@ -143,3 +143,67 @@ def test_ansi_scheme_markup_tokens_part_material_and_collapsible_title() -> None
 
     col = CustomCollapsible(title="Section")
     assert isinstance(col._title, CustomTitle)
+
+
+
+def test_all_hull_and_material_traits_compose_via_c3_with_containers_widgets_and_screens() -> None:
+    from textual import containers, widgets
+    from textual.engine import (
+        AutoHeight,
+        AutoViewport,
+        AutoWidth,
+        BackgroundTone,
+        CenteredChildren,
+        ClippedHull,
+        FillHeight,
+        FillWidth,
+        FullViewport,
+        HorizontalViewport,
+        OneRow,
+        ThreeRows,
+        VerticalViewport,
+    )
+    from textual.screen import ModalScreen, Screen
+
+    bases = (
+        containers.Container,
+        containers.ScrollableContainer,
+        containers.Vertical,
+        containers.VerticalGroup,
+        containers.VerticalScroll,
+        containers.Horizontal,
+        containers.HorizontalGroup,
+        containers.HorizontalScroll,
+        containers.Grid,
+        containers.ItemGrid,
+        containers.Center,
+        containers.Middle,
+        containers.Right,
+        containers.CenterMiddle,
+        widgets.Input,
+        widgets.Select,
+        widgets.OptionList,
+        widgets.DataTable,
+        widgets.TextArea,
+        Screen,
+        ModalScreen,
+    )
+    traits = (
+        FillWidth,
+        FillHeight,
+        FullViewport,
+        AutoWidth,
+        AutoHeight,
+        OneRow,
+        ThreeRows,
+        ClippedHull,
+        AutoViewport,
+        VerticalViewport,
+        HorizontalViewport,
+        CenteredChildren,
+        BackgroundTone,
+    )
+    for base in bases:
+        for trait in traits:
+            sub = type(f"_{trait.__name__}_{base.__name__}", (trait, base), {})
+            assert issubclass(sub, base) and issubclass(sub, trait)

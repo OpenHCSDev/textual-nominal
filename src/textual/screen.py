@@ -178,10 +178,13 @@ class ResultCallback(Generic[ScreenResultType]):
 
 
 @rich.repr.auto
-class Screen(VerticalViewport, BackgroundTone, HintHost, Generic[ScreenResultType], Widget):
+class Screen(HintHost, Generic[ScreenResultType], Widget):
     """The base class for screens."""
 
     DEFAULT_LAYOUT = VerticalLayout
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "auto"
+    material = BackgroundTone.material
 
     @property
     def key_mode(self) -> type[EditingMode]:
