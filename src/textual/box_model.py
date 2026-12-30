@@ -5,9 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple, get_args
 
 from textual._extrema import Extrema, NO_EXTREMA
 from textual.color import Color
-from textual.css.scalar import Scalar, ScalarOffset, Unit
-from textual.css._style_properties import Edges
-from textual.css.types import AlignHorizontal, AlignVertical
+from textual.engine.scalars import AlignHorizontal, AlignVertical, Edges, Scalar, ScalarOffset, Unit
 from textual.geometry import NULL_OFFSET, NULL_SPACING, Offset, Size, Spacing
 
 if TYPE_CHECKING:

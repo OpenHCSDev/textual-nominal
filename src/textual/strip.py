@@ -4,8 +4,8 @@ This module contains the `Strip` class and related objects.
 A `Strip` contains the result of rendering a widget.
 See [Line API](/guide/widgets#line-api) for how to use Strips.
 """
-
 from __future__ import annotations
+
 
 from functools import lru_cache
 from typing import Any, Iterable, Iterator, Sequence
@@ -21,7 +21,7 @@ from rich.style import Style, StyleType
 from textual._segment_tools import index_to_cell_position, line_pad
 from textual.cache import FIFOCache
 from textual.color import Color
-from textual.css.types import AlignHorizontal, AlignVertical
+from textual.engine.scalars import AlignHorizontal, AlignVertical
 from textual.filter import LineFilter
 from textual.geometry import Offset
 

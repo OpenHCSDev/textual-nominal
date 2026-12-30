@@ -1,6 +1,54 @@
 """Provides a RadioSet widget, which groups radio buttons."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Optional
 
@@ -37,67 +85,18 @@ class RadioSet(
     ALLOW_SELECT = False
     ALLOW_MAXIMIZE = True
 
-    DEFAULT_CSS = """
-    RadioSet {
-        border: tall $border-blurred;
-        background: $surface;
-        padding: 0 1;        
-        height: auto;
-        width: 1fr;
-        pointer: pointer;
-
-        &.-textual-compact {
-            border: none !important;
-            padding: 0;
-        }
-
-        & > RadioButton {
-            background: transparent;
-            border: none;
-            padding: 0;
-            width: 1fr;
-
-            & > .toggle--button {
-                color: $panel-darken-2;
-                background: $panel;
-            }            
-        }
-
-        & > RadioButton.-on .toggle--button {
-            color: $text-success;
-        }
-
-        &:blur {
-            & > RadioButton.-selected {
-                & > .toggle--label {
-                    background: $block-cursor-blurred-background;
-                }
-            }
-        }
-
-        &:focus {
-            /* The following rules/styles mimic similar ToggleButton:focus rules in
-            * ToggleButton. If those styles ever get updated, these should be too.
-            */
-            border: tall $border;
-            background-tint: $foreground 5%;
-            & > RadioButton.-selected {
-            
-                & > .toggle--label {
-                    background: $block-cursor-background;                
-                    color: $block-cursor-foreground;                
-                    text-style: $block-cursor-text-style;
-                }                         
-            }
-
-        }
-    }
-    """
+    hull_width = FILL
+    hull_height = AUTO
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_pointer = 'pointer'
+    material = Material(surface=SurfaceColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'toggle--button': Material(surface=PanelColour, ink=ForegroundColour), 'toggle--label': Material(surface=BlockCursorBackgroundColour, ink=BlockCursorForegroundColour)}
 
     _selected: var[int | None] = var[Optional[int]](None)
     """The index of the currently-selected radio button."""
 
-    compact: reactive[bool] = reactive(False, toggle_class="-textual-compact")
+    compact: reactive[bool] = reactive(False)
     """Enable compact display?"""
 
     @rich.repr.auto
@@ -143,7 +142,7 @@ class RadioSet(
         *buttons: str | RadioButton,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -173,7 +172,7 @@ class RadioSet(
             ],
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         if tooltip is not None:
@@ -212,9 +211,9 @@ class RadioSet(
             self._pressed_button = switched_on[0]
 
     def watch__selected(self) -> None:
-        self.query(RadioButton).remove_class("-selected")
+        self.refresh_paint()
         if self._selected is not None:
-            self._nodes[self._selected].add_class("-selected")
+            self._nodes[self._selected].refresh_paint()
             self._scroll_to_selected()
 
     @on(RadioButton.Changed)

@@ -1,6 +1,54 @@
 """Provides a selection list widget, allowing one or more items to be selected."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from dataclasses import dataclass
 from typing import Callable, ClassVar, Generic, Iterable, TypeVar, cast
@@ -84,12 +132,10 @@ class SelectionList(Generic[SelectionType], OptionList, key_families=(ActivateSe
     | space | Toggle the state of the highlighted selection. |
     """
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "selection-list--button",
-        "selection-list--button-selected",
-        "selection-list--button-highlighted",
-        "selection-list--button-selected-highlighted",
-    }
+    hull_height = AUTO
+    hull_line_wrap = 'nowrap'
+    hull_line_overflow = 'ellipsis'
+    part_materials = {'selection-list--button': Material(surface=PanelColour, ink=PanelColour), 'selection-list--button-highlighted': Material(surface=PanelColour, ink=PanelColour), 'selection-list--button-selected': Material(surface=PanelColour, ink=ForegroundColour), 'selection-list--button-selected-highlighted': Material(surface=PanelColour, ink=ForegroundColour)}
     """
     | Class | Description |
     | :- | :- |
@@ -99,34 +145,6 @@ class SelectionList(Generic[SelectionType], OptionList, key_families=(ActivateSe
     | `selection-list--button-selected-highlighted` | Target a highlighted selected button style. |
     """
 
-    DEFAULT_CSS = """
-    SelectionList {
-        height: auto;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-        
-        & > .selection-list--button {
-            color: $panel-darken-2;
-            background: $panel;
-        }
-
-        & > .selection-list--button-highlighted {
-            color: $panel-darken-2;
-            background: $panel;
-        }
-
-        & > .selection-list--button-selected {
-            color: $text-success;
-            background: $panel;
-        }
-
-        & > .selection-list--button-selected-highlighted {
-            color: $text-success;
-            background: $panel;
-        }
-
-    }
-    """
 
     class SelectionMessage(Generic[MessageSelectionType], Message):
         """Base class for all selection messages."""
@@ -219,7 +237,7 @@ class SelectionList(Generic[SelectionType], OptionList, key_families=(ActivateSe
         | tuple[ContentText, SelectionType, bool],
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         compact: bool = False,
     ):
@@ -243,7 +261,7 @@ class SelectionList(Generic[SelectionType], OptionList, key_families=(ActivateSe
             option.value: index for index, option in enumerate(options)
         }
         """Keeps track of which value relates to which option."""
-        super().__init__(*options, name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(*options, name=name, id=id, disabled=disabled)
         self.compact = compact
 
     @property

@@ -1,12 +1,11 @@
 """Declaration-owned available-height dependencies for native layout reuse."""
-
 from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Callable, TypeVar
 
-from textual.css.scalar import Scalar, Unit
-from textual.css.styles import RenderStyles
+from textual.engine.scalars import Scalar, Unit
 from textual.geometry import Size, Spacing
 
 if TYPE_CHECKING:
@@ -285,10 +284,7 @@ def height_dependency(policy: HeightDependency) -> Callable[[Function], Function
 def _local_box_inputs(widget: Widget) -> tuple[bool, bool, bool, bool, bool]:
     """Resolve local scalar dependencies once per owning style generation."""
     styles = widget.geometry
-    if type(styles) is not RenderStyles:
-        return True, False, False, False, False
-    # Retain the actual source so replacement cannot reuse an unrelated epoch.
-    revision = id(styles), styles, styles._cache_key
+    revision = (type(widget), widget._geometry_revision)
     cached = widget.__dict__.get("_box_style_dependency_cache")
     if cached is not None and cached[0] == revision:
         return cached[1]

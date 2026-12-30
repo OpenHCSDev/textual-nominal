@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 import re
 from typing import TYPE_CHECKING, Iterable, Optional, Sequence
@@ -47,16 +95,9 @@ class Log(ScrollView, can_focus=True):
     """A widget to log text."""
 
     ALLOW_SELECT = True
-    DEFAULT_CSS = """
-    Log {
-        background: $surface;
-        color: $text;
-        overflow: scroll;
-        &:focus {
-            background-tint: $foreground 5%;
-        }
-    }
-    """
+    hull_overflow_x = 'scroll'
+    hull_overflow_y = 'scroll'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour)
 
     max_lines: var[int | None] = var[Optional[int]](None)
     """Maximum number of lines to show"""
@@ -71,7 +112,7 @@ class Log(ScrollView, can_focus=True):
         auto_scroll: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Create a Log widget.
@@ -85,7 +126,7 @@ class Log(ScrollView, can_focus=True):
             classes: The CSS classes of the text log.
             disabled: Whether the text log is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.highlight = highlight
         """Enable highlighting."""
         self.max_lines = max_lines

@@ -1,10 +1,10 @@
 """
 Contains `WorkerManager`, a class to manage [workers](/guide/workers) for an app.
 
-You access this object via [App.workers][textual.app.App.workers] or [Widget.workers][textual.dom.DOMNode.workers].
+You access this object via [App.workers][textual.app.App.workers] or [Widget.workers][textual.engine.entity.Entity.workers].
 """
-
 from __future__ import annotations
+
 
 import asyncio
 from collections import Counter
@@ -17,7 +17,7 @@ from textual.worker import Worker, WorkerState, WorkType
 
 if TYPE_CHECKING:
     from textual.app import App
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
 
 @rich.repr.auto(angular=True)
@@ -82,7 +82,7 @@ class WorkerManager:
     def _new_worker(
         self,
         work: WorkType,
-        node: DOMNode,
+        node: Entity,
         *,
         name: str | None = "",
         group: str = "default",
@@ -137,7 +137,7 @@ class WorkerManager:
         for worker in list(self._workers):
             worker.cancel()
 
-    def cancel_group(self, node: DOMNode, group: str) -> list[Worker]:
+    def cancel_group(self, node: Entity, group: str) -> list[Worker]:
         """Cancel a single group.
 
         Args:
@@ -156,7 +156,7 @@ class WorkerManager:
             worker.cancel()
         return workers
 
-    def cancel_node(self, node: DOMNode) -> list[Worker]:
+    def cancel_node(self, node: Entity) -> list[Worker]:
         """Cancel all workers associated with a given node
 
         Args:

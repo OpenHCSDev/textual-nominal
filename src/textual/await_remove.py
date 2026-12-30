@@ -1,8 +1,8 @@
 """
 An *optionally* awaitable object returned by methods that remove widgets.
 """
-
 from __future__ import annotations
+
 
 import asyncio
 from asyncio import Future, Task, gather
@@ -15,7 +15,7 @@ from textual._types import CallbackType
 from textual.await_complete import AwaitCompletion
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.screen import Screen
     from textual.widget import Widget
 
@@ -34,10 +34,10 @@ class AwaitRemove(AwaitCompletion):
         self._finisher: Task[None] | None = None
 
     @classmethod
-    def prune(cls, *nodes: Widget, parent: DOMNode | None = None) -> AwaitRemove:
+    def prune(cls, *nodes: Widget, parent: Entity | None = None) -> AwaitRemove:
         """Retire native scenes before awaiting their original node teardown."""
         from textual.app import ScreenStackError
-        from textual.dom import NoScreen
+        from textual.engine.entity import NoScreen
         from textual.messages import Prune
 
         if not nodes:

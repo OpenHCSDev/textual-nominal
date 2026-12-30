@@ -247,7 +247,7 @@ class Visual(ABC):
             A list of Strips containing the render.
         """
 
-        link_style = (paint.link_style(widget.styles)
+        link_style = (paint.link_style(widget.bound_material)
                       if widget.auto_links and not widget.is_container and not widget.screen._selecting
                       else None)
         selection = widget.text_selection
@@ -267,7 +267,7 @@ class Visual(ABC):
         return cls.format_strips(
             strips, width, height, style,
             link_style=link_style, pad=pad,
-            content_align=widget.styles.content_align,
+            content_align=widget.content_align,
         )
 
     @classmethod

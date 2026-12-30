@@ -10,8 +10,8 @@ Currently this is used internally to convert the application to monochrome, when
 In the future, this system will be used to implement accessibility features.
 
 """
-
 from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 from functools import lru_cache

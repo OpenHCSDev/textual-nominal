@@ -1,6 +1,6 @@
 """Provides classes for holding and managing notifications."""
-
 from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 from time import time

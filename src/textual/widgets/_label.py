@@ -1,6 +1,54 @@
 """Provides a simple Label widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Literal
 
@@ -13,38 +61,9 @@ LabelVariant = Literal["success", "error", "warning", "primary", "secondary", "a
 class Label(Static):
     """A simple label widget for displaying text-oriented renderables."""
 
-    DEFAULT_CSS = """
-    Label {
-        width: auto;
-        height: auto;
-        min-height: 1;
-
-        &.success {
-            color: $text-success;
-            background: $success-muted;
-        }
-        &.error {
-            color: $text-error;
-            background: $error-muted;
-        }
-        &.warning {
-            color: $text-warning;
-            background: $warning-muted;
-        }
-        &.primary {
-            color: $text-primary;
-            background: $primary-muted;
-        }
-        &.secondary {
-            color: $text-secondary;
-            background: $secondary-muted;
-        }
-        &.accent {
-            color: $text-accent;
-            background: $accent-muted;
-        }
-    }
-    """
+    hull_width = AUTO
+    hull_height = AUTO
+    hull_min_height = Scalar.from_number(1)
 
     def __init__(
         self,
@@ -56,7 +75,7 @@ class Label(Static):
         markup: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         super().__init__(
@@ -66,8 +85,8 @@ class Label(Static):
             markup=markup,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         if variant:
-            self.add_class(variant)
+            self.refresh_paint()

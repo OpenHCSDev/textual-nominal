@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from textual._activation import Activation
     from textual.app import App
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
 
 class StyleAction(ABC):
@@ -31,10 +31,10 @@ class StyleAction(ABC):
     """
 
     @abstractmethod
-    async def run(self, app: App, namespace: DOMNode) -> bool:
+    async def run(self, app: App, namespace: Entity) -> bool:
         """Run the action; whether there was one to run."""
 
-    async def secondary(self, app: App, namespace: DOMNode, event: object) -> bool:
+    async def secondary(self, app: App, namespace: Entity, event: object) -> bool:
         """A secondary (right) click on the drawn text; most actions have no secondary use."""
         return False
 
@@ -47,7 +47,7 @@ class StyleAction(ABC):
 class NoStyleAction(StyleAction):
     """Meta that names no action: the cell offers no click and a click on it does nothing."""
 
-    async def run(self, app: App, namespace: DOMNode) -> bool:
+    async def run(self, app: App, namespace: Entity) -> bool:
         if app.debug:
             log.warning("Can't parse action from style meta; check your console markup syntax")
         return False
@@ -62,7 +62,7 @@ class ParsedAction(StyleAction):
 
     parsed: ActionParseResult
 
-    async def run(self, app: App, namespace: DOMNode) -> bool:
+    async def run(self, app: App, namespace: Entity) -> bool:
         await app.run_action(self.parsed, namespace)
         return True
 

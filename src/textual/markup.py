@@ -1,38 +1,552 @@
-"""
-Utilities related to content markup.
-
-"""
+"""Utilities related to zero-CSS content markup and style tokenization."""
 
 from __future__ import annotations
 
-from operator import itemgetter
-
-from textual.css.parse import substitute_references
-from textual.css.tokenizer import UnexpectedEnd
-
-__all__ = ["MarkupError", "escape", "to_content"]
-
 import re
+from operator import itemgetter
 from string import Template
-from typing import TYPE_CHECKING, Callable, Mapping, Match
+from typing import TYPE_CHECKING, ClassVar, Callable, Iterable, Iterator, Mapping, Match, NamedTuple
+
+import rich.repr
+from rich.console import Group, RenderableType
+from rich.highlighter import ReprHighlighter
+from rich.padding import Padding
+from rich.panel import Panel
+from rich.text import Text
 
 from textual._context import active_app
 from textual.color import Color
-from textual.css.tokenize import (
-    COLOR,
-    PERCENT,
-    TOKEN,
-    VARIABLE_REF,
-    Expect,
-    TokenizerState,
-    tokenize_values,
-)
+from ui_theme.scheme import ThemeColour
+from textual.engine.material import DEFAULT_SCHEME, resolve_colour_ref
 from textual.style import Style
 
 if TYPE_CHECKING:
     from textual.content import Content
-    from textual.css.tokenizer import Token
 
+__all__ = ["MarkupError", "escape", "parse_style", "to_content"]
+
+class TokenError(Exception):
+    """Error raised when the CSS cannot be tokenized (syntax error)."""
+
+    def __init__(
+        self,
+        read_from: tuple[str, str],
+        code: str,
+        start: tuple[int, int],
+        message: str,
+        end: tuple[int, int] | None = None,
+    ) -> None:
+        """
+        Args:
+            read_from: The location where the CSS was read from.
+            code: The code being parsed.
+            start: Line and column number of the error (1-indexed).
+            message: A message associated with the error.
+            end: End location of token (1-indexed), or None if not known.
+        """
+
+        self.read_from = read_from
+        self.code = code
+        self.start = start
+        self.end = end or start
+        super().__init__(message)
+
+    def _get_snippet(self) -> Panel:
+        """Get a short snippet of code around a given line number.
+
+        Returns:
+            A renderable.
+        """
+        from rich.syntax import Syntax
+
+        line_no = self.start[0]
+        # TODO: Highlight column number
+        syntax = Syntax(
+            self.code,
+            lexer="scss",
+            theme="ansi_light",
+            line_numbers=True,
+            indent_guides=True,
+            line_range=(max(0, line_no - 2), line_no + 2),
+            highlight_lines={line_no},
+        )
+        syntax.stylize_range(
+            "reverse bold",
+            (self.start[0], self.start[1] - 1),
+            (self.end[0], self.end[1] - 1),
+        )
+        return Panel(syntax, border_style="red")
+
+    def __rich__(self) -> RenderableType:
+        highlighter = ReprHighlighter()
+        errors: list[RenderableType] = []
+
+        message = str(self)
+        errors.append(Text(" Error in stylesheet:", style="bold red"))
+
+        line_no, col_no = self.start
+
+        path, widget_variable = self.read_from
+        if widget_variable:
+            css_location = f" {path}, {widget_variable}:{line_no}:{col_no}"
+        else:
+            css_location = f" {path}:{line_no}:{col_no}"
+        errors.append(highlighter(css_location))
+        errors.append(self._get_snippet())
+
+        final_message = "\n".join(
+            f"• {message_part.strip()}" for message_part in message.split(";")
+        )
+        errors.append(
+            Padding(
+                highlighter(
+                    Text(final_message, "red"),
+                ),
+                pad=(0, 1),
+            )
+        )
+
+        return Group(*errors)
+
+
+class UnexpectedEnd(TokenError):
+    """Indicates that the text being tokenized ended prematurely."""
+
+
+@rich.repr.auto
+class Expect:
+    """Object that describes the format of tokens."""
+
+    def __init__(self, description: str, **tokens: str) -> None:
+        """Create Expect object.
+
+        Args:
+            description: Description of this class of tokens, used in errors.
+        """
+        self.description = f"Expected {description}"
+        self.names = list(tokens.keys())
+        self.regexes = list(tokens.values())
+        self._regex = re.compile(
+            "("
+            + "|".join(f"(?P<{name}>{regex})" for name, regex in tokens.items())
+            + ")"
+        )
+        self.match = self._regex.match
+        self.search = self._regex.search
+        self._expect_eof = False
+        self._expect_semicolon = True
+        self._extract_text = False
+
+    def expect_eof(self, eof: bool = True) -> Expect:
+        """Expect an end of file."""
+        self._expect_eof = eof
+        return self
+
+    def expect_semicolon(self, semicolon: bool = True) -> Expect:
+        """Tokenizer expects text to be terminated with a semi-colon."""
+        self._expect_semicolon = semicolon
+        return self
+
+    def extract_text(self, extract: bool = True) -> Expect:
+        self._extract_text = extract
+        return self
+
+    def __rich_repr__(self) -> rich.repr.Result:
+        yield from zip(self.names, self.regexes)
+
+
+class ReferencedBy(NamedTuple):
+    name: str
+    location: tuple[int, int]
+    length: int
+    code: str
+
+
+@rich.repr.auto(angular=True)
+class Token(NamedTuple):
+    name: str
+    value: str
+    read_from: tuple[str, str]
+    code: str
+    location: tuple[int, int]
+    """Token starting location, 0-indexed."""
+    referenced_by: ReferencedBy | None = None
+
+    @property
+    def start(self) -> tuple[int, int]:
+        """Start line and column (1-indexed)."""
+        line, offset = self.location
+        return (line + 1, offset + 1)
+
+    @property
+    def end(self) -> tuple[int, int]:
+        """End line and column (1-indexed)."""
+        line, offset = self.location
+        return (line + 1, offset + len(self.value) + 1)
+
+    def with_reference(self, by: ReferencedBy | None) -> "Token":
+        """Return a copy of the Token, with reference information attached.
+        This is used for variable substitution, where a variable reference
+        can refer to tokens which were defined elsewhere. With the additional
+        ReferencedBy data attached, we can track where the token we are referring
+        to is used.
+        """
+        return Token(
+            name=self.name,
+            value=self.value,
+            read_from=self.read_from,
+            code=self.code,
+            location=self.location,
+            referenced_by=by,
+        )
+
+    def __str__(self) -> str:
+        return self.value
+
+    def __rich_repr__(self) -> rich.repr.Result:
+        yield "name", self.name
+        yield "value", self.value
+        yield (
+            "read_from",
+            self.read_from[0] if not self.read_from[1] else self.read_from,
+        )
+        yield "code", self.code if len(self.code) < 40 else self.code[:40] + "..."
+        yield "location", self.location
+        yield "referenced_by", self.referenced_by, None
+
+
+class Tokenizer:
+    """Tokenizes Textual CSS."""
+
+    def __init__(self, text: str, read_from: tuple[str, str] = ("", "")) -> None:
+        """Initialize the tokenizer.
+
+        Args:
+            text: String containing CSS.
+            read_from: Information regarding where the CSS was read from.
+        """
+        self.read_from = read_from
+        self.code = text
+        self.lines = text.splitlines(keepends=True)
+        self.line_no = 0
+        self.col_no = 0
+
+    def get_token(self, expect: Expect) -> Token:
+        """Get the next token.
+
+        Args:
+            expect: Expect object which describes which tokens may be read.
+
+        Raises:
+            UnexpectedEnd: If there is an unexpected end of file.
+            TokenError: If there is an error with the token.
+
+        Returns:
+            A new Token.
+        """
+
+        line_no = self.line_no
+        col_no = self.col_no
+        if line_no >= len(self.lines):
+            if expect._expect_eof:
+                return Token(
+                    "eof",
+                    "",
+                    self.read_from,
+                    self.code,
+                    (line_no, col_no),
+                    None,
+                )
+            else:
+                raise UnexpectedEnd(
+                    self.read_from,
+                    self.code,
+                    (line_no + 1, col_no + 1),
+                    (
+                        "Unexpected end of file; did you forget a '}' ?"
+                        if expect._expect_semicolon
+                        else "Unexpected end of text"
+                    ),
+                )
+        line = self.lines[line_no]
+        preceding_text: str = ""
+        if expect._extract_text:
+            match = expect.search(line, col_no)
+            if match is None:
+                preceding_text = line[self.col_no :]
+                self.line_no += 1
+                self.col_no = 0
+            else:
+                col_no = match.start()
+                preceding_text = line[self.col_no : col_no]
+                self.col_no = col_no
+            if preceding_text:
+                token = Token(
+                    "text",
+                    preceding_text,
+                    self.read_from,
+                    self.code,
+                    (line_no, col_no),
+                    referenced_by=None,
+                )
+
+                return token
+
+        else:
+            match = expect.match(line, col_no)
+
+        if match is None:
+            error_line = line[col_no:]
+            error_message = (
+                f"{expect.description} (found {error_line.split(';')[0]!r})."
+            )
+            if expect._expect_semicolon and not error_line.endswith(";"):
+                error_message += "; Did you forget a semicolon at the end of a line?"
+            raise TokenError(
+                self.read_from, self.code, (line_no + 1, col_no + 1), error_message
+            )
+
+        for name, value in zip(expect.names, match.groups()[1:]):
+            if value is not None:
+                break
+        else:
+            # For MyPy's benefit
+            raise AssertionError("can't reach here")
+
+        token = Token(
+            name,
+            value,
+            self.read_from,
+            self.code,
+            (line_no, col_no),
+            referenced_by=None,
+        )
+
+        col_no += len(value)
+        if col_no >= len(line):
+            line_no += 1
+            col_no = 0
+        self.line_no = line_no
+        self.col_no = col_no
+        return token
+
+    def skip_to(self, expect: Expect) -> Token:
+        """Skip tokens.
+
+        Args:
+            expect: Expect object describing the expected token.
+
+        Raises:
+            UnexpectedEndOfText: If end of file is reached.
+
+        Returns:
+            A new token.
+        """
+        line_no = self.line_no
+        col_no = self.col_no
+
+        while True:
+            if line_no >= len(self.lines):
+                raise UnexpectedEnd(
+                    self.read_from,
+                    self.code,
+                    (line_no, col_no),
+                    (
+                        "Unexpected end of file; did you forget a '}' ?"
+                        if expect._expect_semicolon
+                        else "Unexpected end of markup"
+                    ),
+                )
+            line = self.lines[line_no]
+            match = expect.search(line, col_no)
+
+            if match is None:
+                line_no += 1
+                col_no = 0
+            else:
+                self.line_no = line_no
+                self.col_no = match.span(0)[0]
+                return self.get_token(expect)
+
+PERCENT = r"-?\d+\.?\d*%"
+DECIMAL = r"-?\d+\.?\d*"
+COMMA = r"\s*,\s*"
+OPEN_BRACE = r"\(\s*"
+CLOSE_BRACE = r"\s*\)"
+
+HEX_COLOR = r"\#[0-9a-fA-F]{8}|\#[0-9a-fA-F]{6}|\#[0-9a-fA-F]{4}|\#[0-9a-fA-F]{3}"
+RGB_COLOR = rf"rgb{OPEN_BRACE}{DECIMAL}{COMMA}{DECIMAL}{COMMA}{DECIMAL}{CLOSE_BRACE}|rgba{OPEN_BRACE}{DECIMAL}{COMMA}{DECIMAL}{COMMA}{DECIMAL}{COMMA}{DECIMAL}{CLOSE_BRACE}"
+HSL_COLOR = rf"hsl{OPEN_BRACE}{DECIMAL}{COMMA}{PERCENT}{COMMA}{PERCENT}{CLOSE_BRACE}|hsla{OPEN_BRACE}{DECIMAL}{COMMA}{PERCENT}{COMMA}{PERCENT}{COMMA}{DECIMAL}{CLOSE_BRACE}"
+
+COMMENT_LINE = r"\# .*$"
+COMMENT_START = r"\/\*"
+SCALAR = rf"{DECIMAL}(?:fr|%|w|h|vw|vh)"
+DURATION = r"\d+\.?\d*(?:ms|s)"
+NUMBER = r"\-?\d+\.?\d*"
+COLOR = rf"{HEX_COLOR}|{RGB_COLOR}|{HSL_COLOR}"
+KEY_VALUE = r"[a-zA-Z_-][a-zA-Z0-9_-]*=[0-9a-zA-Z_\-\/]+"
+TOKEN = "[a-zA-Z_][a-zA-Z0-9_-]*"
+STRING = r"\".*?\""
+VARIABLE_REF = r"\$[a-zA-Z0-9_\-]+"
+
+IDENTIFIER = r"[a-zA-Z_\-][a-zA-Z0-9_\-]*"
+
+class TokenizerState:
+    EXPECT: Expect
+    STATE_MAP: ClassVar[dict[str, Expect]] = {}
+    STATE_PUSH: ClassVar[dict[str, Expect]] = {}
+    STATE_POP: ClassVar[dict[str, str]] = {}
+
+    def __init__(self) -> None:
+        self._expect: Expect = self.EXPECT
+        super().__init__()
+
+    def expect(self, expect: Expect) -> None:
+        self._expect = expect
+
+    def __call__(self, code: str, read_from: tuple[str, str]) -> Iterable[Token]:
+        tokenizer = Tokenizer(code, read_from=read_from)
+        get_token = tokenizer.get_token
+        get_state = self.STATE_MAP.get
+        state_stack: list[Expect] = []
+
+        while True:
+            expect = self._expect
+            token = get_token(expect)
+            name = token.name
+            if name in self.STATE_MAP:
+                self._expect = get_state(token.name, expect)
+            elif name in self.STATE_PUSH:
+                self._expect = self.STATE_PUSH[name]
+                state_stack.append(expect)
+            elif name in self.STATE_POP:
+                if state_stack:
+                    self._expect = state_stack.pop()
+                else:
+                    self._expect = self.EXPECT
+                    token = token._replace(name="end_tag")
+                    yield token
+                    continue
+
+            yield token
+            if name == "eof":
+                break
+
+
+
+def tokenize_values(values: dict[str, str]) -> dict[str, list[Token]]:
+    """Tokenize variable value strings using `StyleTokenizer`."""
+    tokenizer = StyleTokenizer()
+    return {
+        name: [tok for tok in tokenizer(value, ("__name__", "")) if tok.name != "eof"]
+        for name, value in values.items()
+    }
+
+
+def substitute_references(
+    tokens: Iterable[Token], css_variables: dict[str, list[Token]] | None = None,
+    _references: tuple[str, ...] = (),
+) -> Iterable[Token]:
+    """Replace variable references with values by substituting variable reference
+    tokens with the tokens representing their values.
+
+    Args:
+        tokens: Iterator of Tokens which may contain tokens
+            with the name "variable_ref".
+
+    Returns:
+        Yields Tokens such that any variable references (tokens where
+            token.name == "variable_ref") have been replaced with the tokens representing
+            the value. In other words, an Iterable of Tokens similar to the original input,
+            but with variables resolved. Substituted tokens will have their referenced_by
+            attribute populated with information about where the tokens are being substituted to.
+    """
+    variables: dict[str, list[Token]] = css_variables.copy() if css_variables else {}
+    iter_tokens = iter(tokens)
+
+    while True:
+        token = next(iter_tokens, None)
+        if token is None:
+            break
+        if token.name == "variable_name":
+            variable_name = token.value[1:-1]  # Trim the $ and the :, i.e. "$x:" -> "x"
+            variable_tokens = variables.setdefault(variable_name, [])
+            yield token
+
+            while True:
+                token = next(iter_tokens, None)
+                if token is not None and token.name == "whitespace":
+                    yield token
+                else:
+                    break
+
+            # Store the tokens for any variable definitions, and substitute
+            # any variable references we encounter with them.
+            while True:
+                if not token:
+                    break
+                elif token.name == "whitespace":
+                    variable_tokens.append(token)
+                    yield token
+                elif token.name == "variable_value_end":
+                    yield token
+                    break
+                # For variables referring to other variables
+                elif token.name == "variable_ref":
+                    ref_name = token.value[1:]
+                    if ref_name in variables:
+                        reference_tokens = variables[ref_name]
+                        variable_tokens.extend(reference_tokens)
+                        ref_location = token.location
+                        ref_length = len(token.value)
+                        for _token in reference_tokens:
+                            yield _token.with_reference(
+                                ReferencedBy(
+                                    ref_name, ref_location, ref_length, token.code
+                                )
+                            )
+                    else:
+                        raise TokenError(token.read_from, token.code, token.start, f"undeclared variable ${ref_name}", end=token.end)
+                else:
+                    variable_tokens.append(token)
+                    yield token
+                token = next(iter_tokens, None)
+        elif token.name == "variable_ref":
+            variable_name = token.value[1:]  # Trim the $, so $x -> x
+            if variable_name in _references:
+                raise TokenError(
+                    token.read_from, token.code, token.start,
+                    "circular variable reference: " + " -> ".join((*_references, variable_name)),
+                    end=token.end,
+                )
+            if variable_name in variables:
+                variable_tokens = variables[variable_name]
+                ref_location = token.location
+                ref_length = len(token.value)
+                ref_code = token.code
+                resolved = substitute_references(
+                    variable_tokens, variables, (*_references, variable_name)
+                )
+                for _token in resolved:
+                    yield _token.with_reference(
+                        ReferencedBy(variable_name, ref_location, ref_length, ref_code)
+                    )
+            else:
+                raise TokenError(token.read_from, token.code, token.start, f"undeclared variable ${variable_name}", end=token.end)
+        else:
+            yield token
+
+def _active_scheme_variable_tokens() -> dict[str, list[Token]]:
+    try:
+        scheme = active_app.get().colour_scheme
+    except LookupError:
+        scheme = DEFAULT_SCHEME
+    raw_vars: dict[str, str] = {}
+    for name, colour_cls in ThemeColour.__registry__.items():
+        resolved = resolve_colour_ref(colour_cls, scheme)
+        if resolved is not None:
+            raw_vars[name] = resolved.css
+    return tokenize_values(raw_vars)
 
 class MarkupError(Exception):
     """An error occurred parsing content markup."""
@@ -190,12 +704,7 @@ def parse_style(style: str, variables: dict[str, str] | None = None) -> Style:
         A Style object.
     """
     if variables is None:
-        try:
-            app = active_app.get()
-        except LookupError:
-            reference_tokens = {}
-        else:
-            reference_tokens = app.stylesheet._variable_tokens
+        reference_tokens = _active_scheme_variable_tokens()
     else:
         reference_tokens = tokenize_values(variables)
     return parse_style_tokens(style, reference_tokens)
@@ -467,10 +976,3 @@ def _to_content(
     )
 
     return content
-
-
-if __name__ == "__main__":  # pragma: no cover
-    from textual._markup_playground import MarkupPlayground
-
-    app = MarkupPlayground()
-    app.run()

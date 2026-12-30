@@ -13,8 +13,8 @@ The main rules used in here at the moment are:
 2. Remove all non-lingual characters (emoji, etc).
 3. Remove all punctuation and whitespace apart from dash and underscore.
 """
-
 from __future__ import annotations
+
 
 from collections import defaultdict
 from re import compile

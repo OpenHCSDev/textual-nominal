@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Iterable, Tuple, cast
 from rich.segment import Segment
 
 from textual.color import Color
-from textual.css.types import AlignHorizontal, EdgeStyle, EdgeType
+from textual.engine.scalars import AlignHorizontal, EdgeStyle, EdgeType
 from textual.style import Style
 
 if TYPE_CHECKING:

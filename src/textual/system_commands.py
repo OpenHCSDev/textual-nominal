@@ -10,8 +10,8 @@ actions available via the [command palette][textual.command.CommandPalette].
     The App base class installs this automatically.
 
 """
-
 from __future__ import annotations
+
 
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 

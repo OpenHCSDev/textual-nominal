@@ -5,8 +5,8 @@ These utilities concern themselves with selections where not all options are ava
 otherwise it would be enough to increment/decrement the index and use the operator `%`
 to implement wrapping.
 """
-
 from __future__ import annotations
+
 
 from itertools import count
 from typing import Literal, Protocol, Sequence

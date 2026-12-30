@@ -4,8 +4,8 @@ This module contains the `Worker` class and related objects.
 See the guide for how to use [workers](/guide/workers).
 
 """
-
 from __future__ import annotations
+
 
 import asyncio
 import enum
@@ -34,7 +34,7 @@ from textual.message import Message
 
 if TYPE_CHECKING:
     from textual.app import App
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
 
 active_worker: ContextVar[Worker] = ContextVar("active_worker")
@@ -148,7 +148,7 @@ class Worker(Generic[ResultType]):
 
     def __init__(
         self,
-        node: DOMNode,
+        node: Entity,
         work: WorkType,
         *,
         name: str = "",
@@ -209,7 +209,7 @@ class Worker(Generic[ResultType]):
         yield "progress", round(self.progress, 1), 0.0
 
     @property
-    def node(self) -> DOMNode:
+    def node(self) -> Entity:
         """The node where this worker was run from."""
         return self._node
 

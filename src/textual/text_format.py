@@ -1,10 +1,10 @@
 """The line-formatting inputs shared by intrinsic measurement and paint."""
-
 from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 
-from textual.css.types import TextAlign, TextOverflow, TextWrap
+from textual.engine.scalars import TextAlign, TextOverflow, TextWrap
 
 
 class TextFormat:

@@ -1,100 +1,74 @@
-"""
-Container widgets for quick styling.
-
-With the exception of `Center` and `Middle` containers will fill all of the space in the parent widget.
-
-"""
-
+"""Spatial container archetypes composed via C3 multiple inheritance."""
 from __future__ import annotations
 
-from textual.layouts.vertical import VerticalLayout
-from textual.layout import Layout
+
 from formbridge.navigation_commands import ScrollCommand
+
+from textual.engine.hull import (
+    AutoHeight,
+    AutoViewport,
+    AutoWidth,
+    CenteredHull,
+    ClippedHull,
+    FillHeight,
+    FillWidth,
+    FullViewport,
+    HorizontalCentered,
+    HorizontalViewport,
+    VerticalMiddle,
+    VerticalViewport,
+)
+from textual.engine.scalars import Scalar
 from textual.layouts.grid import GridLayout
 from textual.layouts.horizontal import HorizontalLayout
-from textual.reactive import reactive
+from textual.layouts.vertical import VerticalLayout
 from textual.widget import Widget
 
 
 class VerticalContainer(Widget):
-    """A widget that stacks its children vertically, and is a container even while empty."""
+    """Stacks child surfaces vertically; remains a container when empty."""
 
     DEFAULT_LAYOUT = VerticalLayout
 
 
 class HorizontalContainer(Widget):
-    """A widget that lays its children out in a row, and is a container even while empty."""
+    """Arranges child surfaces in a horizontal row; remains a container when empty."""
 
     DEFAULT_LAYOUT = HorizontalLayout
 
 
 class GridContainer(Widget):
-    """A widget that places its children on a grid, and is a container even while empty."""
+    """Places child surfaces onto a 2D spatial cell grid."""
 
     DEFAULT_LAYOUT = GridLayout
 
 
-class Container(VerticalContainer):
-    """Simple container widget, with vertical layout."""
+class Container(FullViewport, ClippedHull, VerticalContainer):
+    """Full-viewport clipped vertical container."""
 
 
-    DEFAULT_CSS = """
-    Container {
-        width: 1fr;
-        height: 1fr;
-        overflow: hidden hidden;
-    }
-    """
+class ScrollableContainer(
+    FullViewport,
+    AutoViewport,
+    VerticalContainer,
+    can_focus=True,
+    key_families=(ScrollCommand,),
+):
+    """Focusable two-axis scrollable viewport container."""
 
-
-class ScrollableContainer(VerticalContainer, can_focus=True, key_families=(ScrollCommand,)):
-    """A scrollable container with vertical layout, and auto scrollbars on both axis."""
-
-
-    # We don't typically want to maximize scrollable containers,
-    # since the user can easily navigate the contents
     ALLOW_MAXIMIZE = False
-
-    DEFAULT_CSS = """
-    ScrollableContainer {
-        width: 1fr;
-        height: 1fr;
-        overflow: auto auto;
-    }
-    """
 
     def __init__(
         self,
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
         disabled: bool = False,
         can_focus: bool | None = None,
         can_focus_children: bool | None = None,
         can_maximize: bool | None = None,
     ) -> None:
-        """
-        Construct a scrollable container.
-
-        Args:
-            *children: Child widgets.
-            name: The name of the widget.
-            id: The ID of the widget in the DOM.
-            classes: The CSS classes for the widget.
-            disabled: Whether the widget is disabled or not.
-            can_focus: Can this container be focused?
-            can_focus_children: Can this container's children be focused?
-            can_maximized: Allow this container to maximize? `None` to use default logic.,
-        """
-
-        super().__init__(
-            *children,
-            name=name,
-            id=id,
-            classes=classes,
-            disabled=disabled,
-        )
+        super().__init__(*children, name=name, id=id, disabled=disabled)
         if can_focus is not None:
             self.can_focus = can_focus
         if can_focus_children is not None:
@@ -103,202 +77,75 @@ class ScrollableContainer(VerticalContainer, can_focus=True, key_families=(Scrol
 
     @property
     def allow_maximize(self) -> bool:
-        if self.can_maximize is None:
-            return super().allow_maximize
-        return self.can_maximize
+        return super().allow_maximize if self.can_maximize is None else self.can_maximize
 
 
-class Vertical(VerticalContainer):
-    """An expanding container with vertical layout and no scrollbars."""
+class Vertical(FullViewport, VerticalViewport, VerticalContainer):
+    """Full-viewport vertically scrollable column container."""
 
 
-    DEFAULT_CSS = """
-    Vertical {
-        width: 1fr;
-        height: 1fr;
-        overflow: hidden hidden;
-    }
-    """
+class VerticalGroup(FillWidth, AutoHeight, ClippedHull, VerticalContainer):
+    """Auto-height full-width vertical stack."""
 
 
-class VerticalGroup(VerticalContainer):
-    """A non-expanding container with vertical layout and no scrollbars."""
+class Horizontal(FullViewport, HorizontalViewport, HorizontalContainer):
+    """Full-viewport horizontally scrollable row container."""
 
 
-    DEFAULT_CSS = """
-    VerticalGroup {
-        width: 1fr;
-        height: auto;
-        overflow: hidden hidden;
-    }
-    """
+class HorizontalGroup(AutoWidth, AutoHeight, ClippedHull, HorizontalContainer):
+    """Intrinsic-height horizontal row group."""
+
+    hull_width = Scalar.parse("1fr")
 
 
-class VerticalScroll(ScrollableContainer):
-    """A container with vertical layout and an automatic scrollbar on the Y axis."""
-
-    DEFAULT_CSS = """
-    VerticalScroll {
-        overflow-x: hidden;
-        overflow-y: auto;
-    }
-    """
+class VerticalScroll(VerticalViewport, ScrollableContainer):
+    """Focusable vertical-only scroll viewport."""
 
 
-class Horizontal(HorizontalContainer):
-    """An expanding container with horizontal layout and no scrollbars."""
+class HorizontalScroll(HorizontalViewport, ScrollableContainer):
+    """Focusable horizontal-only scroll viewport."""
+
+    DEFAULT_LAYOUT = HorizontalLayout
 
 
-    DEFAULT_CSS = """
-    Horizontal {
-        width: 1fr;
-        height: 1fr;
-        overflow: hidden hidden;
-    }
-    """
+class Center(FillWidth, AutoHeight, HorizontalCentered, VerticalContainer):
+    """Horizontally centers child surfaces across available width."""
 
 
-class HorizontalGroup(HorizontalContainer):
-    """A non-expanding container with horizontal layout and no scrollbars."""
+class Right(FillWidth, AutoHeight, VerticalContainer):
+    """Right-aligns child surfaces across available width."""
+
+    hull_align_horizontal = "right"
 
 
-    DEFAULT_CSS = """
-    HorizontalGroup {
-        width: 1fr;
-        height: auto;
-        overflow: hidden hidden;
-    }
-    """
+class Middle(AutoWidth, FillHeight, VerticalMiddle, VerticalContainer):
+    """Vertically centers child surfaces within available height."""
 
 
-class HorizontalScroll(HorizontalContainer, ScrollableContainer):
-    """A container with horizontal layout and an automatic scrollbar on the X axis."""
+class CenterMiddle(FullViewport, CenteredHull, VerticalContainer):
+    """Centers child surfaces on both axes across the full viewport."""
 
 
-    DEFAULT_CSS = """
-    HorizontalScroll {
-        overflow-y: hidden;
-        overflow-x: auto;
-    }
-    """
+class Grid(FullViewport, AutoViewport, GridContainer):
+    """Full-viewport 2D grid container."""
 
 
-class Center(VerticalContainer):
-    """A container which aligns children on the X axis."""
-
-
-    DEFAULT_CSS = """
-    Center {
-        align-horizontal: center;
-        width: 1fr;
-        height: auto;
-    }
-    """
-
-
-class Right(VerticalContainer):
-    """A container which aligns children on the X axis."""
-
-
-    DEFAULT_CSS = """
-    Right {
-        align-horizontal: right;
-        width: 1fr;
-        height: auto;
-    }
-    """
-
-
-class Middle(VerticalContainer):
-    """A container which aligns children on the Y axis."""
-
-
-    DEFAULT_CSS = """
-    Middle {
-        align-vertical: middle;
-        width: auto;
-        height: 1fr;
-    }
-    """
-
-
-class CenterMiddle(VerticalContainer):
-    """A container which aligns its children on both axis."""
-
-
-    DEFAULT_CSS = """
-    CenterMiddle {
-        align: center middle;
-        width: 1fr;
-        height: 1fr;
-    }
-    """
-
-
-class Grid(GridContainer):
-    """A container with grid layout."""
-
-
-    DEFAULT_CSS = """
-    Grid {
-        width: 1fr;
-        height: 1fr;
-    }
-    """
-
-
-class ItemGrid(GridContainer):
-    """A container with grid layout and automatic columns."""
-
-
-    DEFAULT_CSS = """
-    ItemGrid {
-        width: 1fr;
-        height: auto;
-    }
-    """
-
-    stretch_height: reactive[bool] = reactive(True)
-    min_column_width: reactive[int | None] = reactive(None, layout=True)
-    max_column_width: reactive[int | None] = reactive(None, layout=True)
-    regular: reactive[bool] = reactive(False)
+class ItemGrid(FullViewport, AutoViewport, GridContainer):
+    """Responsive grid container sizing column count from minimum/maximum cell width."""
 
     def __init__(
         self,
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
         disabled: bool = False,
         min_column_width: int | None = None,
         max_column_width: int | None = None,
-        stretch_height: bool = True,
         regular: bool = False,
+        stretch_height: bool = True,
     ) -> None:
-        """
-        Construct a ItemGrid.
-
-        Args:
-            *children: Child widgets.
-            name: The name of the widget.
-            id: The ID of the widget in the DOM.
-            classes: The CSS classes for the widget.
-            disabled: Whether the widget is disabled or not.
-            stretch_height: Expand the height of widgets to the row height.
-            min_column_width: The smallest permitted column width.
-            regular: All rows should have the same number of items.
-        """
-        super().__init__(
-            *children, name=name, id=id, classes=classes, disabled=disabled
-        )
-        self.set_reactive(ItemGrid.stretch_height, stretch_height)
-        self.set_reactive(ItemGrid.min_column_width, min_column_width)
-        self.set_reactive(ItemGrid.max_column_width, max_column_width)
-        self.set_reactive(ItemGrid.regular, regular)
-
-    def pre_layout(self, layout: Layout) -> None:
-        if isinstance(layout, GridLayout):
-            layout.stretch_height = self.stretch_height
-            layout.min_column_width = self.min_column_width
-            layout.max_column_width = self.max_column_width
-            layout.regular = self.regular
+        super().__init__(*children, name=name, id=id, disabled=disabled)
+        self._min_column_width = min_column_width
+        self._max_column_width = max_column_width
+        self._regular = regular
+        self._stretch_height = stretch_height

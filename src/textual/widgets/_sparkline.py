@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Callable, ClassVar, Optional, Sequence
 
@@ -17,10 +65,8 @@ def _max_factory() -> Callable[[Sequence[float]], float]:
 class Sparkline(Widget):
     """A sparkline widget to display numerical data."""
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "sparkline--max-color",
-        "sparkline--min-color",
-    }
+    hull_height = Scalar.from_number(1)
+    part_materials = {'sparkline--max-color': Material(ink=PrimaryColour), 'sparkline--min-color': Material(ink=PrimaryColour, ink_alpha=0.3)}
     """
     Use these component classes to define the two colors that the sparkline
     interpolates to represent its numerical data.
@@ -36,17 +82,6 @@ class Sparkline(Widget):
     | `sparkline--min-color` | The color used for the smaller values in the data. |
     """
 
-    DEFAULT_CSS = """
-    Sparkline {
-        height: 1;
-    }
-    Sparkline > .sparkline--max-color {
-        color: $primary;
-    }
-    Sparkline > .sparkline--min-color {
-        color: $primary 30%;
-    }
-    """
 
     data = reactive[Optional[Sequence[float]]](None)
     """The data that populates the sparkline."""
@@ -62,7 +97,7 @@ class Sparkline(Widget):
         summary_function: Callable[[Sequence[float]], float] | None = None,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialize a sparkline widget.
@@ -78,7 +113,7 @@ class Sparkline(Widget):
             classes: The CSS classes for the widget.
             disabled: Whether the widget is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.min_color = None if min_color is None else Color.parse(min_color)
         self.max_color = None if max_color is None else Color.parse(max_color)
         self.data = data

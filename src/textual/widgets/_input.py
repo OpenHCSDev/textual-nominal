@@ -1,4 +1,53 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    SurfacePart as Component,
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._activation import FocusActivation
 
@@ -26,8 +75,6 @@ if TYPE_CHECKING:
     pass
 
 from textual.binding import Binding, BindingType, MethodBinding
-from textual.css._error_tools import friendly_list
-from textual.css.native import Component
 from formbridge.key_declarations import NativeTextKeys
 from textual.events import Blur, Focus, Mount
 from textual.geometry import Offset, Region, Size, clamp
@@ -143,7 +190,13 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
     | ctrl+v | Paste text from the clipboard. | 
     """
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {part.css_name for part in InputComponent}
+    hull_width = Scalar.parse('100%', Unit.WIDTH)
+    hull_height = Scalar.from_number(3)
+    hull_padding = Spacing(0, 2, 0, 2)
+    hull_pointer = 'text'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'input--cursor': EMPTY_MATERIAL, 'input--placeholder': Material(ink=TRANSPARENT, emphasis=DIM_STYLE), 'input--selection': Material(surface=InputSelectionBackgroundColour, ink=InputSelectionForegroundColour), 'input--suggestion': Material(ink=TRANSPARENT, emphasis=DIM_STYLE)}
     """
     | Class | Description |
     | :- | :- |
@@ -153,70 +206,6 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
     | `input--selection` | Target the selected text. |
     """
 
-    DEFAULT_CSS = """
-    Input {
-        background: $surface;
-        color: $foreground;
-        padding: 0 2;
-        border: tall $border-blurred;
-        width: 100%;
-        height: 3;
-        scrollbar-size-horizontal: 0;
-        pointer: text;
-
-        &.-textual-compact {
-            border: none !important;
-            height: 1;
-            padding: 0;
-            &.-invalid {
-                background-tint: $error 20%;
-            }
-        }
-
-        &:focus {
-            border: tall $border;
-            background-tint: $foreground 5%;
-        }
-        &>.input--cursor {
-            background: $input-cursor-background;
-            color: $input-cursor-foreground;
-            text-style: $input-cursor-text-style;
-        }
-        &>.input--selection {
-            background: $input-selection-background;
-            color: $input-selection-foreground;
-        }
-        &>.input--placeholder, &>.input--suggestion {
-            color: $text-disabled;
-        }
-        &.-invalid {
-            border: tall $error 60%;
-        }
-        &.-invalid:focus {
-            border: tall $error;
-        }
-
-        &:ansi {
-            background: ansi_default;
-            color: ansi_default;
-            &>.input--cursor {
-                background: ansi_white;
-                color: ansi_black;
-            }
-            &>.input--placeholder, &>.input--suggestion {
-                text-style: dim;
-                color: ansi_default;
-            }
-            &.-invalid {
-                border: tall ansi_red;
-            }
-            &.-invalid:focus {
-                border: tall ansi_red;
-            }
-        }
-    }
-
-    """
 
     cursor_blink = reactive(True, init=False)
     # TODO - check with width: auto to see if layout=True is needed
@@ -250,7 +239,7 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
     """The maximum length of the input, in characters."""
     valid_empty = var(False)
     """Empty values should pass validation."""
-    compact = reactive(False, toggle_class="-textual-compact")
+    compact = reactive(False)
     """Make the input compact (without borders)."""
 
     @dataclass
@@ -307,7 +296,7 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
         select_on_focus: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -337,7 +326,7 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
             tooltip: Optional tooltip.
             compact: Enable compact style (without borders).
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
         self._blink_timer: Timer | None = None
         """Timer controlling the blinking of the cursor, instantiated in `on_mount`."""
@@ -378,7 +367,7 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
         self.restrict = restrict
         if type not in _RESTRICT_TYPES:
             raise ValueError(
-                f"Input type must be one of {friendly_list(_RESTRICT_TYPES.keys())}; not {type!r}"
+                f"Input type must be one of {', '.join(repr(k) for k in _RESTRICT_TYPES)}; not {type!r}"
             )
         self.type = type
         self.max_length = max_length
@@ -530,8 +519,8 @@ class Input(NativeTextKeys, FocusActivation, EditableInput, ScrollView):
         def set_classes() -> None:
             """Set classes for valid flag."""
             valid = self._valid
-            self.set_class(not valid, "-invalid")
-            self.set_class(valid, "-valid")
+            self.refresh_paint()
+            self.refresh_paint()
 
         # If no validators are supplied, and therefore no validation occurs, we return None.
         if not self.validators:

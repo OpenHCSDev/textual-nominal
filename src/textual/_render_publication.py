@@ -1,6 +1,6 @@
 """Widget-owned source information carried by actual output cells."""
-
 from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 

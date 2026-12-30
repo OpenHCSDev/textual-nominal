@@ -5,8 +5,8 @@ A Canvas class used to render keylines.
     This API is experimental, and may change in the near future.
 
 """
-
 from __future__ import annotations
+
 
 import sys
 from array import array

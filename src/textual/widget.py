@@ -2,8 +2,8 @@
 This module contains the `Widget` class, the base class for all widgets.
 
 """
-
 from __future__ import annotations
+
 
 from asyncio import Task, create_task, gather, shield
 from collections import Counter
@@ -42,18 +42,14 @@ from rich.style import Style
 from rich.text import Text
 from typing_extensions import Self
 
-from textual.css.styles import RenderStyles
-
 if TYPE_CHECKING:
     from textual.app import RenderResult
-    from textual.css.native import Component
+    from textual.engine.material import SurfacePart as Component
 
 from textual import constants, errors, events, messages
-from textual._animator import DEFAULT_EASING, Animatable, BoundAnimator, EasingFunction
 from textual._arrange import DockArrangeResult, arrange
 from textual._context import NoActiveAppError
 from textual.cursor_shape import CellCursor, CursorShape
-from textual._easing import DEFAULT_SCROLL_EASING
 from textual._extrema import Extrema
 from textual._measurement import (
     CONTEXT_HEIGHT, INDEPENDENT_HEIGHT, NATIVE_CONTAINER_SELECTION,
@@ -64,7 +60,7 @@ from textual._measurement import (
 from textual.message_pump import MessagePump
 from textual._paint_state import PaintState
 from textual._render_publication import NO_RENDER_PUBLICATION, RenderPublication
-from textual._styles_cache import FramePaint, PaintStyles, StylesCache
+from textual._styles_cache import StylesCache
 from textual._types import AnimationLevel
 from textual.actions import SkipAction
 from textual.await_complete import AwaitComplete, AwaitCompletion
@@ -74,9 +70,12 @@ from textual.cache import FIFOCache, LRUCache
 from textual.color import Color
 from textual.compose import compose, compose_async
 from textual.content import Content, ContentType
-from textual.css.query import NoMatches, WrongType
-from textual.css.scalar import ScalarOffset
-from textual.dom import DOMNode, NoScreen
+from textual.engine.clock import SNAP_OUT_CURVE, FrameTick, KinematicTrack, ResponseCurve, Simulated
+from textual.engine.entity import Entity, NoScreen
+from textual.engine.material import InteractionFlag, SurfacePart
+from textual.engine.query import NoMatches, QueryTarget, WrongType, require_nominal_entity_type
+from textual.engine.scalars import ScalarOffset
+from textual.walk import walk_breadth_search_id
 from textual.navigation import ScrollsView
 from textual.geometry import (
     NULL_REGION,
@@ -110,7 +109,6 @@ from textual._on import on
 
 if TYPE_CHECKING:
     from textual.app import App, ComposeResult
-    from textual.css.query import QueryType
     from textual.filter import LineFilter
     from textual.screen import Screen
     from textual.scrollbar import ScrollBar, ScrollBarCorner
@@ -240,18 +238,6 @@ class MountError(WidgetError):
     """Error raised when there was a problem with the mount request."""
 
 
-class PseudoClasses(NamedTuple):
-    """Used for render/render_line based widgets that use caching. This structure can be used as a
-    cache-key."""
-
-    enabled: bool
-    """Is 'enabled' applied?"""
-    focus: bool
-    """Is 'focus' applied?"""
-    hover: bool
-    """Is 'hover' applied?"""
-
-
 class _BorderTitle:
     """Descriptor to set border titles."""
 
@@ -286,7 +272,7 @@ class BadWidgetName(Exception):
 
 
 @rich.repr.auto
-class Widget(ScrollsView):
+class Widget(Simulated, ScrollsView):
     """
     A Widget is the base class for Textual widgets.
 
@@ -356,28 +342,6 @@ class Widget(ScrollsView):
             if not ancestor.geometry.auto_dimensions:
                 break
 
-    DEFAULT_CSS = """
-    Widget{
-        scrollbar-background: $scrollbar-background;
-        scrollbar-background-hover: $scrollbar-background-hover;
-        scrollbar-background-active: $scrollbar-background-active;
-        scrollbar-color: $scrollbar;
-        scrollbar-color-active: $scrollbar-active;
-        scrollbar-color-hover: $scrollbar-hover;
-        scrollbar-corner-color: $scrollbar-corner-color;
-        scrollbar-size-vertical: 2;
-        scrollbar-size-horizontal: 1;
-        link-background: $link-background;
-        link-color: $link-color;
-        link-style: $link-style;
-        link-background-hover: $link-background-hover;
-        link-color-hover: $link-color-hover;
-        link-style-hover: $link-style-hover;
-        background: transparent;
-    }
-    """
-    COMPONENT_CLASSES: ClassVar[set[str]] = set()
-    """A set of component classes."""
 
     BORDER_TITLE: ClassVar[str] = ""
     """Initial value for border_title attribute."""
@@ -464,47 +428,16 @@ class Widget(ScrollsView):
 
     _sort_order: ClassVar[int] = 0
 
-    _PSEUDO_CLASSES: ClassVar[dict[str, Callable[[Widget], bool]]] = {
-        "hover": lambda widget: widget.mouse_hover,
-        "focus": lambda widget: widget.has_focus,
-        "blur": lambda widget: not widget.has_focus,
-        "can-focus": lambda widget: widget.allow_focus(),
-        "disabled": lambda widget: widget.is_disabled,
-        "enabled": lambda widget: not widget.is_disabled,
-        "dark": lambda widget: widget.app.current_theme.dark,
-        "light": lambda widget: not widget.app.current_theme.dark,
-        "focus-within": lambda widget: widget.has_focus_within,
-        "inline": lambda widget: widget.app.is_inline,
-        "ansi": lambda widget: widget.app.native_ansi_color,
-        "nocolor": lambda widget: widget.app.no_color,
-        "first-of-type": lambda widget: widget.first_of_type,
-        "last-of-type": lambda widget: widget.last_of_type,
-        "first-child": lambda widget: widget.first_child,
-        "last-child": lambda widget: widget.last_child,
-        "odd": lambda widget: widget.is_odd,
-        "even": lambda widget: widget.is_even,
-        "empty": lambda widget: widget.is_empty,
-    }  # type: ignore[assignment]
 
     def __init__(
         self,
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
         disabled: bool = False,
         markup: bool = True,
     ) -> None:
-        """Initialize a Widget.
-
-        Args:
-            *children: Child widgets.
-            name: The name of the widget.
-            id: The ID of the widget in the DOM.
-            classes: The CSS classes for the widget.
-            disabled: Whether the widget is disabled or not.
-            markup: Enable content markup?
-        """
+        """Initialize a scene Widget."""
         self._render_markup = markup
         _null_size = NULL_SIZE
         self._size = _null_size
@@ -515,7 +448,9 @@ class Widget(ScrollsView):
         self._scroll_required = False
         self._recompose_required = False
         self._default_layout = self.DEFAULT_LAYOUT()
-        self._animate: BoundAnimator | None = None
+        self._scroll_track_x = KinematicTrack()
+        self._scroll_track_y = KinematicTrack()
+        self._scroll_on_complete: list[CallbackType] = []
         Widget._sort_order += 1
         self.sort_order = Widget._sort_order
         self.highlight_style: Style | None = None
@@ -558,7 +493,6 @@ class Widget(ScrollsView):
         super().__init__(
             name=name,
             id=id,
-            classes=self.DEFAULT_CLASSES if classes is None else classes,
         )
 
         if self in children:
@@ -811,13 +745,7 @@ class Widget(ScrollsView):
 
         """
 
-        if hasattr(self, "CSS"):
-            from textual.screen import Screen
-
-            if not isinstance(self, Screen):
-                self.log.warning(
-                    f"'{self.__class__.__name__}.CSS' will be ignored (use 'DEFAULT_CSS' class variable for widgets)"
-                )
+        return None
 
     def pre_render(self) -> None:
         """Called prior to rendering.
@@ -837,7 +765,7 @@ class Widget(ScrollsView):
         widget._parent = self
         widget._start_messages()
         widget._post_register(self.app)
-        self.app.stylesheet.apply(widget)
+        widget._update_paint_state()
         self.refresh(layout=True)
 
     @height_dependency(INDEPENDENT_HEIGHT)
@@ -1057,7 +985,6 @@ class Widget(ScrollsView):
         """
         if loading:
             loading_indicator = self.get_loading_widget()
-            loading_indicator.add_class("-textual-loading-indicator")
             self._cover(loading_indicator)
         else:
             self._uncover()
@@ -1138,12 +1065,14 @@ class Widget(ScrollsView):
             WrongType: if the wrong type was found.
         """
 
-        widget = self.query_one(f"#{id}")
-        if expect_type is not None and not isinstance(widget, expect_type):
+        found = walk_breadth_search_id(self._get_dom_base(), id, with_root=False)
+        if not isinstance(found, Widget):
+            raise NoMatches(f"No descendant Widget found with id={id!r}")
+        if expect_type is not None and not isinstance(found, expect_type):
             raise WrongType(
-                f"Descendant with id={id!r} is the wrong type; expected type {expect_type.__name__!r}, found {widget}"
+                f"Descendant with id={id!r} is the wrong type; expected type {expect_type.__name__!r}, found {found}"
             )
-        return widget
+        return found
 
     def get_child_by_type(self, expect_type: type[ExpectType]) -> ExpectType:
         """Get the first immediate child of a given type.
@@ -1183,30 +1112,20 @@ class Widget(ScrollsView):
             A Rich style object.
         """
 
-        if names not in self._rich_style_cache:
-            if default is None:
-                component_styles = self.get_component_styles(*names)
-            else:
-                try:
-                    component_styles = self.get_component_styles(*names)
-                except KeyError:
+        key = tuple(n.part_name if isinstance(n, SurfacePart) else n for n in names)
+        if key not in self._rich_style_cache:
+            try:
+                full_visual = self.get_visual_style(*key, partial=False)
+                partial_visual = self.get_visual_style(*key, partial=True)
+            except KeyError:
+                if default is not None:
                     return default
-
-            style = component_styles.rich_style
-            text_opacity = component_styles.text_opacity
-            if text_opacity < 1 and style.bgcolor is not None:
-                style += Style.from_color(
-                    (
-                        Color.from_rich_color(style.bgcolor)
-                        + component_styles.color.multiply_alpha(text_opacity)
-                    ).rich_color
-                )
-            partial_style = component_styles.partial_rich_style
-            self._rich_style_cache[names] = (style, partial_style)
-
-        style, partial_style = self._rich_style_cache[names]
-
+                raise
+            self._rich_style_cache[key] = (full_visual.rich_style, partial_visual.rich_style)
+        style, partial_style = self._rich_style_cache[key]
         return partial_style if partial else style
+
+
 
     @overload
     def render_str(self, text_content: str) -> Content: ...
@@ -1312,7 +1231,9 @@ class Widget(ScrollsView):
         # can be passed to query_one. So let's use that to get a widget to
         # work on.
         if isinstance(spot, str):
-            spot = self.query_exactly_one(spot, Widget)
+            raise TypeError(
+                f"mount relative position requires an int index or Widget instance, not CSS selector {spot!r}"
+            )
 
         # At this point we should have a widget, either because we got given
         # one, or because we pulled one out of the query. First off, does it
@@ -1334,8 +1255,8 @@ class Widget(ScrollsView):
     def mount(
         self,
         *widgets: Widget,
-        before: int | str | Widget | None = None,
-        after: int | str | Widget | None = None,
+        before: int | Widget | None = None,
+        after: int | Widget | None = None,
     ) -> AwaitMount:
         """Mount widgets below this widget (making this widget a container).
 
@@ -1396,20 +1317,7 @@ class Widget(ScrollsView):
             parent, *widgets, before=insert_before, after=insert_after
         )
 
-        def update_styles(children: list[DOMNode]) -> None:
-            """Update order related CSS"""
-            if before is not None or after is not None:
-                # If the new children aren't at the end.
-                # we need to update both odd/even, first-of-type/last-of-type and first-child/last-child
-                for child in children:
-                    if child._has_order_style or child._has_odd_or_even:
-                        child.update_node_styles()
-            else:
-                for child in children:
-                    if child._has_order_style:
-                        child.update_node_styles()
 
-        self.call_later(update_styles, self.displayed_children)
         await_mount = AwaitMount(self, mounted)
         await_mount.call_when_ready(self)
 
@@ -1419,8 +1327,8 @@ class Widget(ScrollsView):
         self,
         widgets: Iterable[Widget],
         *,
-        before: int | str | Widget | None = None,
-        after: int | str | Widget | None = None,
+        before: int | Widget | None = None,
+        after: int | Widget | None = None,
     ) -> AwaitMount:
         """Mount widgets from an iterable.
 
@@ -1452,8 +1360,8 @@ class Widget(ScrollsView):
         self,
         compose_result: ComposeResult,
         *,
-        before: int | str | Widget | None = None,
-        after: int | str | Widget | None = None,
+        before: int | Widget | None = None,
+        after: int | Widget | None = None,
     ) -> AwaitMount:
         """Mount widgets from the result of a compose method.
 
@@ -1633,7 +1541,8 @@ class Widget(ScrollsView):
             parent._nodes._append(self)
         else:
             parent._nodes._insert(parent._nodes.index(before), self)
-        app.stylesheet.update_nodes(nodes, animate=False)
+        for moved in nodes:
+            moved._update_paint_state()
         previous.refresh(layout=True)
         parent.refresh(layout=True)
         if old_screen is not new_screen:
@@ -1676,7 +1585,7 @@ class Widget(ScrollsView):
             return
 
         async with self.batch():
-            await self.query_children("*").exclude(".-textual-system").remove()
+            await self.query_children().exclude_system().remove()
             if self.is_attached:
                 compose_nodes = await compose_async(self)
                 await self.mount_all(compose_nodes)
@@ -1687,15 +1596,7 @@ class Widget(ScrollsView):
         Args:
             app: App instance.
         """
-        # Parse the Widget's CSS
-        for read_from, css, tie_breaker, scope in self._get_default_css():
-            self.app.stylesheet.add_source(
-                css,
-                read_from=read_from,
-                is_default_css=True,
-                tie_breaker=tie_breaker,
-                scope=scope,
-            )
+
         self.apply_native_layout()
         if app.debug:
             app.call_next(self.preflight_checks)
@@ -1779,7 +1680,7 @@ class Widget(ScrollsView):
             # Fixed/fill native boxes never query child content. Their source
             # is the original local style owner, not descendant layout epochs.
             styles = self.geometry
-            revision = (id(styles), styles, styles._cache_key)
+            revision = (type(self), self._geometry_revision)
         cache_container = container
         cache_width_fraction, cache_height_fraction = width_fraction, height_fraction
         independent_height = not self._box_depends_on_available_height(greedy=greedy)
@@ -2391,8 +2292,8 @@ class Widget(ScrollsView):
         """
         native = (
             not self._container_selection_dependency.depends(self)
-            and type(self).children is DOMNode.children
-            and type(self.geometry) is RenderStyles
+            and type(self).children is Entity.children
+            and self._hull_override is None
         )
         answers = self._height_dependency_answers()
         if native and "relative_children" in answers:
@@ -2415,58 +2316,28 @@ class Widget(ScrollsView):
         except NoScreen:
             return False
 
-    def animate(
-        self,
-        attribute: str,
-        value: float | Animatable,
-        *,
-        final_value: object = ...,
-        duration: float | None = None,
-        speed: float | None = None,
-        delay: float = 0.0,
-        easing: EasingFunction | str = DEFAULT_EASING,
-        on_complete: CallbackType | None = None,
-        level: AnimationLevel = "full",
-    ) -> None:
-        """Animate an attribute.
-
-        Args:
-            attribute: Name of the attribute to animate.
-            value: The value to animate to.
-            final_value: The final value of the animation. Defaults to `value` if not set.
-            duration: The duration (in seconds) of the animation.
-            speed: The speed of the animation.
-            delay: A delay (in seconds) before the animation starts.
-            easing: An easing method.
-            on_complete: A callable to invoke when the animation is finished.
-            level: Minimum level required for the animation to take place (inclusive).
-        """
-        if self._animate is None:
-            self._animate = self.app.animator.bind(self)
-        assert self._animate is not None
-        self._animate(
-            attribute,
-            value,
-            final_value=final_value,
-            duration=duration,
-            speed=speed,
-            delay=delay,
-            easing=easing,
-            on_complete=on_complete,
-            level=level,
-        )
-
-    async def stop_animation(self, attribute: str, complete: bool = True) -> None:
-        """Stop an animation on an attribute.
-
-        Args:
-            attribute: Name of the attribute whose animation should be stopped.
-            complete: Should the animation be set to its final value?
-
-        Note:
-            If there is no animation scheduled or running, this is a no-op.
-        """
-        await self.app.animator.stop_animation(self, attribute, complete)
+    def step_tick(self, tick: FrameTick) -> bool:
+        """Advance smooth-scroll kinematic trajectories on the authoritative engine tick."""
+        active_x = self._scroll_track_x.is_active(tick.mono_ns)
+        active_y = self._scroll_track_y.is_active(tick.mono_ns)
+        if active_x or self.scroll_x != self._scroll_track_x.target and self._scroll_track_x.duration_ns > 0:
+            self.scroll_x = self._scroll_track_x.sample(tick.mono_ns)
+            if not active_x:
+                self._scroll_track_x.duration_ns = 0
+        if active_y or self.scroll_y != self._scroll_track_y.target and self._scroll_track_y.duration_ns > 0:
+            self.scroll_y = self._scroll_track_y.sample(tick.mono_ns)
+            if not active_y:
+                self._scroll_track_y.duration_ns = 0
+        still_running = self._scroll_track_x.is_active(tick.mono_ns) or self._scroll_track_y.is_active(tick.mono_ns)
+        if not still_running:
+            self.app._realtime_animation_complete()
+            self._last_scroll_time = monotonic()
+            if self._scroll_on_complete:
+                callbacks = tuple(self._scroll_on_complete)
+                self._scroll_on_complete.clear()
+                for cb in callbacks:
+                    self.call_next(cb)
+        return still_running
 
     @property
     def layout(self) -> Layout:
@@ -2520,7 +2391,7 @@ class Widget(ScrollsView):
         order = self._get_layer_order(self.walk_ancestors(with_self=True))
         return (DEFAULT_LAYER,) if order is None else order
 
-    def _get_layer_order(self, sources: Iterable[DOMNode]) -> tuple[str, ...] | None:
+    def _get_layer_order(self, sources: Iterable[Entity]) -> tuple[str, ...] | None:
         order = None
         for node in sources:
             if not isinstance(node, Widget):
@@ -2589,7 +2460,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2619,74 +2490,74 @@ class Widget(ScrollsView):
         maybe_scroll_y = y is not None and (self.allow_vertical_scroll or force)
         scrolled_x = scrolled_y = False
 
-        animator = self.app.animator
-        # Animator owns replacement of a running curve from its current value.
-        # A direct request cancels only its axes; finishing the former target
-        # first would publish travel that this operation never requested.
-        if not animate:
-            if maybe_scroll_x:
-                animator.force_stop_animation(self, "scroll_x", complete=False)
-            if maybe_scroll_y:
-                animator.force_stop_animation(self, "scroll_y", complete=False)
+        clock = self.app.tick_clock
+        now_ns = clock.now_ns
+        animations_permitted = animate and self.app.animation_level != "none"
+        if level == "full" and self.app.animation_level == "basic":
+            animations_permitted = False
 
-        def _animate_on_complete() -> None:
-            """set last scroll time, and invoke callback."""
-            self.app._realtime_animation_complete()
-            self._last_scroll_time = monotonic()
-            if on_complete is not None:
-                self.call_next(on_complete)
+        if easing is not None and not isinstance(easing, ResponseCurve):
+            raise TypeError(
+                f"Scroll trajectory curve must be a ResponseCurve instance, got {easing!r}"
+            )
+        curve = SNAP_OUT_CURVE if easing is None else easing
 
-        if animate:
-            # TODO: configure animation speed
+        if animations_permitted:
             if duration is None and speed is None:
-                speed = 50
-
-            if easing is None:
-                easing = DEFAULT_SCROLL_EASING
-
+                speed = 50.0
             if maybe_scroll_x:
                 assert x is not None
                 self.scroll_target_x = x
-                if x != self.scroll_x or animator.is_being_animated(self, "scroll_x"):
-                    self.app._realtime_animation_begin()
-                    self.animate(
-                        "scroll_x",
-                        self.scroll_target_x,
-                        speed=speed,
-                        duration=duration,
-                        easing=easing,
-                        on_complete=_animate_on_complete,
-                        level=level,
-                    )
+                if x != self.scroll_x or self._scroll_track_x.is_active(now_ns):
+                    if not self._scroll_track_x.is_active(now_ns):
+                        self._scroll_track_x.snap(self.scroll_x, now_ns)
+                    dist_x = abs(self.scroll_target_x - self.scroll_x)
+                    dur_x = duration if duration is not None else (dist_x / (speed or 50.0))
+                    if dur_x > 0:
+                        self.app._realtime_animation_begin()
+                        self._scroll_track_x.retarget(self.scroll_target_x, now_ns, dur_x, curve)
+                        if on_complete is not None:
+                            self._scroll_on_complete.append(on_complete)
+                        clock.enroll(self)
+                    else:
+                        self._scroll_track_x.snap(self.scroll_target_x, now_ns)
+                        self.scroll_x = self.scroll_target_x
                     scrolled_x = True
             if maybe_scroll_y:
                 assert y is not None
                 self.scroll_target_y = y
-                if y != self.scroll_y or animator.is_being_animated(self, "scroll_y"):
-                    self.app._realtime_animation_begin()
-                    self.animate(
-                        "scroll_y",
-                        self.scroll_target_y,
-                        speed=speed,
-                        duration=duration,
-                        easing=easing,
-                        on_complete=_animate_on_complete,
-                        level=level,
-                    )
+                if y != self.scroll_y or self._scroll_track_y.is_active(now_ns):
+                    if not self._scroll_track_y.is_active(now_ns):
+                        self._scroll_track_y.snap(self.scroll_y, now_ns)
+                    dist_y = abs(self.scroll_target_y - self.scroll_y)
+                    dur_y = duration if duration is not None else (dist_y / (speed or 50.0))
+                    if dur_y > 0:
+                        self.app._realtime_animation_begin()
+                        self._scroll_track_y.retarget(self.scroll_target_y, now_ns, dur_y, curve)
+                        if on_complete is not None and on_complete not in self._scroll_on_complete:
+                            self._scroll_on_complete.append(on_complete)
+                        clock.enroll(self)
+                    else:
+                        self._scroll_track_y.snap(self.scroll_target_y, now_ns)
+                        self.scroll_y = self.scroll_target_y
                     scrolled_y = True
-
+            if not (scrolled_x or scrolled_y) and on_complete is not None:
+                self.call_after_refresh(on_complete)
         else:
             if maybe_scroll_x:
                 assert x is not None
+                self._scroll_track_x.snap(x, now_ns)
                 scroll_x = self.scroll_x
                 self.scroll_target_x = self.scroll_x = x
                 scrolled_x = scroll_x != self.scroll_x
             if maybe_scroll_y:
                 assert y is not None
+                self._scroll_track_y.snap(y, now_ns)
                 scroll_y = self.scroll_y
                 self.scroll_target_y = self.scroll_y = y
                 scrolled_y = scroll_y != self.scroll_y
-
+            if not self._scroll_track_x.is_active(now_ns) and not self._scroll_track_y.is_active(now_ns):
+                clock.withdraw(self)
             self._last_scroll_time = monotonic()
             if on_complete is not None:
                 self.call_after_refresh(on_complete)
@@ -2737,7 +2608,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2799,7 +2670,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2839,7 +2710,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2883,7 +2754,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2951,7 +2822,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -2988,7 +2859,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3028,7 +2899,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3065,7 +2936,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3105,7 +2976,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3142,7 +3013,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3183,7 +3054,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3220,7 +3091,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3260,7 +3131,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3293,7 +3164,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3326,7 +3197,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3361,7 +3232,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3397,7 +3268,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         center: bool = False,
         top: bool = False,
         origin_visible: bool = True,
@@ -3488,7 +3359,7 @@ class Widget(ScrollsView):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         center: bool = False,
         top: bool = False,
         origin_visible: bool = True,
@@ -3596,7 +3467,7 @@ class Widget(ScrollsView):
         speed: float | None = None,
         duration: float | None = None,
         top: bool = False,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",
@@ -3655,7 +3526,7 @@ class Widget(ScrollsView):
         *,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: ResponseCurve | None = None,
         force: bool = False,
         origin_visible: bool = True,
         on_complete: CallbackType | None = None,
@@ -3749,7 +3620,6 @@ class Widget(ScrollsView):
         cls,
         can_focus: bool | None = None,
         can_focus_children: bool | None = None,
-        inherit_css: bool = True,
         inherit_bindings: bool = True,
         **kwargs: object,
     ) -> None:
@@ -3760,7 +3630,6 @@ class Widget(ScrollsView):
             )
 
         super().__init_subclass__(
-            inherit_css=inherit_css,
             inherit_bindings=inherit_bindings,
             **kwargs,
         )
@@ -3798,8 +3667,6 @@ class Widget(ScrollsView):
             yield "id", self.id, None
             if self.name:
                 yield "name", self.name
-            if self.classes:
-                yield "classes", " ".join(self.classes)
         except AttributeError:
             pass
 
@@ -3906,38 +3773,37 @@ class Widget(ScrollsView):
                 scrollbar.window_size = window_region.width
                 yield scrollbar, scrollbar_region
 
-    def get_pseudo_class_state(self) -> PseudoClasses:
-        """Get an object describing whether each pseudo class is present on this object or not.
+    def interaction_flags(self) -> InteractionFlag:
+        flags = InteractionFlag.REST
+        if self.mouse_hover:
+            flags |= InteractionFlag.HOVERED
+        if self.has_focus:
+            flags |= InteractionFlag.FOCUSED
+        if self.has_focus_within:
+            flags |= InteractionFlag.FOCUS_WITHIN
+        if self.is_disabled:
+            flags |= InteractionFlag.DISABLED
+        return flags
 
-        Returns:
-            A PseudoClasses object describing the pseudo classes that are present.
-        """
-        pseudo_classes = PseudoClasses(
-            enabled=not Widget._inherited_disabled(self),
-            hover=self.mouse_hover,
-            focus=self.has_focus,
-        )
-        return pseudo_classes
+    def try_focus_entity(self) -> bool:
+        if self.focusable:
+            self.focus()
+            return True
+        return False
 
-    @property
-    def _pseudo_classes_cache_key(self) -> tuple[int, ...]:
-        """A cache key that changes when the pseudo-classes change."""
-        return self._path_pseudo_key(Widget._inherited_disabled(self._parent))[0]
-
-    def _path_pseudo_key(self, ancestors_disabled: bool) -> tuple[tuple, bool]:
-        # A CSS path carries its ancestors' disabled state down: one pass
-        # rather than an ancestor walk per node on the path.
-        disabled = ancestors_disabled or self.disabled
-        return (self.mouse_hover, self.has_focus, disabled), disabled
+    def try_blur_entity(self) -> bool:
+        if self.has_focus:
+            self.blur()
+            return True
+        return False
 
     def _get_justify_method(self) -> JustifyMethod | None:
-        """Get the justify method that may be passed to a Rich renderable."""
-        text_justify: JustifyMethod | None = None
-
-        if self.styles.has_rule("text_align"):
-            text_align: JustifyMethod = cast(JustifyMethod, self.styles.text_align)
-            text_justify = _JUSTIFY_MAP.get(text_align, text_align)
-        return text_justify
+        """Map native hull line alignment to a Rich JustifyMethod."""
+        align = self.line_align
+        if align == "start":
+            return None
+        mapped = _JUSTIFY_MAP.get(align, align)
+        return cast(JustifyMethod, mapped)
 
     def post_render(
         self, renderable: RenderableType, base_style: Style, link_style: Style | None
@@ -3972,20 +3838,14 @@ class Widget(ScrollsView):
 
         return renderable
 
-    @property
-    def frame_paint(self) -> FramePaint:
-        return PaintStyles.of(self.styles)
-
     def refresh_paint(self) -> None:
         self._update_paint_state()
         self._styles_cache.refresh_paint(self)
 
+    def watch_mouse_hover(self, _hover: bool) -> None:
+        self.refresh_paint()
+
     def watch_has_focus(self, _has_focus: bool) -> None:
-        """Update from CSS if has focus state changes."""
-        try:
-            self.app.stylesheet.update_widget_focus(self)
-        except NoActiveAppError:
-            pass
         self.refresh_paint()
 
     def watch_disabled(self, disabled: bool) -> None:
@@ -4006,7 +3866,8 @@ class Widget(ScrollsView):
         except (ScreenStackError, NoActiveAppError, NoScreen):
             pass
 
-        self.update_node_styles()
+        for node in self.walk_children(Widget, with_self=True):
+            node.refresh_paint()
 
     def _measured_virtual_size_requires_layout(self) -> bool:
         """Whether a committed virtual extent is also a measurement input.
@@ -4301,25 +4162,18 @@ class Widget(ScrollsView):
         return await_remove
 
     def remove_children(
-        self, selector: str | type[QueryType] | Iterable[Widget] = "*"
+        self, target: type[QueryTarget] | Iterable[Widget] | None = None
     ) -> AwaitRemove:
-        """Remove the immediate children of this Widget from the DOM.
-
-        Args:
-            selector: A CSS selector or iterable of widgets to remove.
-
-        Returns:
-            An awaitable object that waits for the direct children to be removed.
-        """
-
+        """Remove immediate child entities matching a nominal type or explicit collection."""
         children_to_remove: Iterable[Widget]
-
-        if isinstance(selector, (str, type)):
-            children_to_remove = self.query_children(selector)
+        if target is None:
+            children_to_remove = tuple(self.children)
+        elif isinstance(target, (str, type)):
+            checked = require_nominal_entity_type(target, "Widget.remove_children")
+            children_to_remove = tuple(c for c in self.children if isinstance(c, checked))
         else:
-            children_to_remove = selector
-        await_remove = AwaitRemove.prune(*children_to_remove, parent=self)
-        return await_remove
+            children_to_remove = target
+        return AwaitRemove.prune(*children_to_remove, parent=self)
 
     @asynccontextmanager
     async def batch(self) -> AsyncGenerator[None, None]:
@@ -4378,7 +4232,7 @@ class Widget(ScrollsView):
         return visual
 
     async def run_action(
-        self, action: str, namespaces: Mapping[str, DOMNode] | None = None
+        self, action: str, namespaces: Mapping[str, Entity] | None = None
     ) -> None:
         """Perform a given action, with this widget as the default namespace.
 
@@ -4433,15 +4287,14 @@ class Widget(ScrollsView):
         await gather(*[node._task for node in children if node._task is not None])
         # Send unmount event
         await self._dispatch_message(events.Unmount())
-        assert isinstance(parent, DOMNode)
+        assert isinstance(parent, Entity)
         # Finalize removal from DOM
         parent._nodes._remove(self)
         self.app._registry.discard(self)
         self._detach()
         self._nodes._clear()
         self._release_presentation()
-        self._component_styles.clear()
-        self._query_one_cache.clear()
+
 
     def _release_paint(self) -> None:
         """Release reconstructible paint without discarding measured geometry."""

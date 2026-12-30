@@ -1,15 +1,12 @@
-name: Test Textual module
+name: Test textual-nominal
 
 on:
   pull_request:
     paths:
       - ".github/workflows/pythonpackage.yml"
+      - "pyproject.toml"
       - "**.py"
       - "**.pyi"
-      - "**.css"
-      - "**.ambr"
-      - "**.lock"
-      - "Makefile"
 
 env:
   PYTEST_ADDOPTS: "--color=yes"
@@ -18,39 +15,21 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4.1.1
-      - name: Install Poetry
-        run: pipx install poetry==1.7.1
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "poetry"
-      - name: Install dependencies
-        run: poetry install --no-interaction --extras syntax
-        if: ${{ matrix.python-version != '3.9' }}
-      - name: Install dependencies for 3.9
-        run: poetry install --no-interaction
-        if: ${{ matrix.python-version == '3.9' }}
-      - name: Test with pytest (Py310+ - with syntax highlighting)
+      - name: Install package & test dependencies
         run: |
-          poetry run pytest tests -v --cov=./src/textual --cov-report=xml:./coverage.xml --cov-report term-missing
-        if: ${{ matrix.python-version != '3.9' }}
-      - name: Test with pytest (Py39 - without syntax highlighting)
-        run: |
-          poetry run pytest tests -v --cov=./src/textual --cov-report=xml:./coverage.xml --cov-report term-missing -m 'not syntax'
-        if: ${{ matrix.python-version == '3.9' }}
-      - name: Upload snapshot report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: snapshot_report_textual
-          path: snapshot_report.html
-          overwrite: true
+          uv venv
+          uv pip install -e ".[syntax]" pytest pytest-asyncio pytest-cov pytest-xdist httpx
+      - name: Run pytest
+        run: uv run --no-sync pytest tests -v

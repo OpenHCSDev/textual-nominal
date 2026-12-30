@@ -1,4 +1,53 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    SurfacePart as Component,
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from formbridge.key_declarations import TextEntryMode
 from textual._activation import FocusActivation
@@ -20,7 +69,6 @@ from rich.text import Text
 from typing_extensions import Literal
 
 from textual._text_area_theme import TextAreaTheme
-from textual.css.native import Component
 from textual._tree_sitter import TREE_SITTER, get_language
 from textual.actions import SkipAction
 from textual.cache import LRUCache
@@ -210,91 +258,14 @@ class TextArea(FocusActivation, EditableInput, ScrollView):
         """The public lifecycle hook awaits the editor's owned child retirement."""
         await self.editing_mode.unmount(self)
 
-    DEFAULT_CSS = """\
-TextArea {
-    width: 1fr;
-    height: 1fr;
-    border: tall $border-blurred;
-    padding: 0 1;
-    color: $foreground;
-    background: $surface;
-    pointer: text;
-    &.-textual-compact {
-        border: none !important;
-    }
-    & .text-area--cursor {
-        text-style: $input-cursor-text-style;
-    }
-    & .text-area--gutter {
-        color: $foreground 40%;
-    }
+    hull_width = FILL
+    hull_height = Scalar.parse('1fr', Unit.HEIGHT)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_pointer = 'text'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'text-area--cursor': Material(surface=WarningColour, ink=ForegroundColour, ink_alpha=0.9, emphasis=REVERSE_STYLE), 'text-area--cursor-gutter': Material(surface=BoostColour, ink=ForegroundColour, ink_alpha=0.6, emphasis=BOLD_STYLE), 'text-area--cursor-line': Material(surface=BoostColour), 'text-area--gutter': Material(ink=ForegroundColour, ink_alpha=0.4), 'text-area--matching-bracket': Material(surface=ForegroundColour, surface_alpha=0.3), 'text-area--placeholder': Material(ink=ForegroundColour, ink_alpha=0.4), 'text-area--selection': Material(surface=TRANSPARENT, ink=InputSelectionForegroundColour, emphasis=REVERSE_STYLE), 'text-area--suggestion': Material(ink=ForegroundMutedColour)}
 
-    & .text-area--cursor-gutter {
-        color: $foreground 60%;
-        background: $boost;
-        text-style: bold;
-    }
-
-    & .text-area--cursor-line {
-       background: $boost;
-    }
-
-    & .text-area--selection {
-        background: $input-selection-background;
-        color: $input-selection-foreground;
-    }
-
-    & .text-area--matching-bracket {
-        background: $foreground 30%;
-    }
-
-    & .text-area--suggestion {
-        color: $text-muted;
-    }
-
-    & .text-area--placeholder {
-        color: $text 40%;
-    }
-
-    &:focus {
-        border: tall $border;
-    }
-
-    &:ansi {
-        .text-area--cursor {
-            color: $input-cursor-foreground;
-            background: $input-cursor-background;
-            text-style: reverse;
-        }
-        & .text-area--selection {
-            background: transparent;
-            text-style: reverse;
-        }
-    }
-
-    &:dark {
-        .text-area--cursor {
-            color: $input-cursor-foreground;
-            background: $input-cursor-background;
-        }
-        &.-read-only .text-area--cursor {
-            background: $warning-darken-1;
-        }
-    }
-
-    &:light {
-        .text-area--cursor {
-            color: $text 90%;
-            background: $foreground 70%;
-        }
-        &.-read-only .text-area--cursor {
-            background: $warning-darken-1;
-        }
-    }    
-}
-"""
-
-    COMPONENT_CLASSES: ClassVar[set[str]] = {part.css_name for part in TextAreaComponent}
     """
     `TextArea` offers some component classes which can be used to style aspects of the widget.
 
@@ -423,7 +394,7 @@ TextArea {
 
     """
 
-    compact: reactive[bool] = reactive(False, toggle_class="-textual-compact")
+    compact: reactive[bool] = reactive(False)
     """Enable compact display?"""
 
     highlight_cursor_line: reactive[bool] = reactive(True)
@@ -488,7 +459,7 @@ TextArea {
         max_checkpoints: int = 50,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -517,7 +488,7 @@ TextArea {
             highlight_cursor_line: Highlight the line under the cursor.
             placeholder: Text to display when there is not content.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
         self._languages: dict[str, TextAreaLanguage] = {}
         """Maps language names to TextAreaLanguage. This is only used for languages
@@ -610,7 +581,7 @@ TextArea {
         max_checkpoints: int = 50,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -653,7 +624,7 @@ TextArea {
             max_checkpoints=max_checkpoints,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             tooltip=tooltip,
             compact=compact,
@@ -835,7 +806,7 @@ TextArea {
             self._pause_blink(visible=self.has_focus)
 
     def _watch_read_only(self, read_only: bool) -> None:
-        self.set_class(read_only, "-read-only")
+        self.refresh_paint()
         self._set_theme(self._theme.name)
 
     def _recompute_cursor_offset(self):
@@ -959,17 +930,12 @@ TextArea {
                 color = base_style.color
                 background = base_style.bgcolor
                 if color:
-                    self.styles.color = Color.from_rich_color(color)
+                    self.shader.set_ink(Color.from_rich_color(color))
                 if background:
-                    self.styles.background = Color.from_rich_color(background)
+                    self.shader.set_surface(Color.from_rich_color(background))
             else:
-                # When the theme doesn't define a base style (e.g. the `css` theme),
-                # the TextArea background/color should fallback to its CSS colors.
-                #
-                # Since these styles may have already been changed by another theme,
-                # we need to reset the background/color styles to the default values.
-                self.styles.color = None
-                self.styles.background = None
+                self.shader.set_ink(None)
+                self.shader.set_surface(None)
 
     @property
     def available_themes(self) -> set[str]:

@@ -90,11 +90,16 @@ class TextAreaTheme:
         if self.base_style.color is None:
             self.base_style = Style(color="#f3f3f3", bgcolor=self.base_style.bgcolor)
 
-        app_theme = text_area.app.current_theme
+        from ui_theme.scheme import SurfaceColour
+        from textual.engine.material import resolve_colour_or
+
+        surface_hex = resolve_colour_or(
+            SurfaceColour, text_area.active_colour_scheme(), Color(30, 30, 30)
+        ).hex
 
         if self.base_style.bgcolor is None:
             self.base_style = Style(
-                color=self.base_style.color, bgcolor=app_theme.surface
+                color=self.base_style.color, bgcolor=surface_hex
             )
 
         configured = self._theme_configured_attributes.__contains__

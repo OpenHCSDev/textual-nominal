@@ -11,8 +11,8 @@ Note that not all combinations are possible. Characters can have a maximum of 2 
 There are also fewer characters for the "double" line type.
 
 """
-
 from __future__ import annotations
+
 
 from functools import lru_cache
 

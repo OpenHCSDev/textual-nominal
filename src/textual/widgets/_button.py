@@ -1,7 +1,55 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import rich.repr
 from rich.cells import cell_len
@@ -17,7 +65,6 @@ from rich.style import Style
 
 from textual.binding import MethodBinding
 from textual.content import Content, ContentText
-from textual.css._error_tools import friendly_list
 from textual.geometry import Size
 from textual.message import Message
 from textual.reactive import reactive
@@ -48,253 +95,44 @@ class Button(PrimaryActivation, Widget, can_focus=True):
 
     ALLOW_SELECT = False
 
-    DEFAULT_CSS = """
+    hull_width = AUTO
+    hull_height = AUTO
+    hull_min_width = Scalar.from_number(16)
+    hull_content_align_horizontal = 'center'
+    hull_content_align_vertical = 'middle'
+    hull_line_align = 'center'
+    hull_pointer = 'pointer'
+    hover_material = Material(surface=PanelColour, border=BorderSpec.uniform('tall', BorderColour))
+    active_material = Material(tint=Color(0, 0, 0, 0.3))
+    disabled_material = Material(auto_contrast=True)
 
-    Button:ansi.-style-flat, Button:ansi.-style-default {                
-        border: tall $border-blurred;
-        background: ansi_default;
-        
-
-        &:disabled {
-        
-            text-opacity: 1;
-            text-style: bold dim;
-            border: tall $border-blurred !important;
-            # color: initial;
-            background: ansi_default !important;
-            # text-style: dim;
-            pointer: not-allowed;
-            &:hover {
-                background: ansi_default;
-                
-            }
-        }
-
-        &:hover {
-            background: $ansi-background;
-            border: tall $border;               
-        }
-
-        &.-active {
-            background: $ansi-background !important;
-            border: blank $background !important;           
-            tint: transparent;
-        }
-                    
-        &.-primary {
-            color: $primary;
-            border: tall $primary;
-            background: ansi_default;
-            &:hover {
-                background: $ansi-background;
-            }                     
-        }
-        &.-success {              
-            color: $success;      
-            border: tall $success;
-            background: ansi_default;
-            &:hover {
-                background: $ansi-background;
-            }        
-        }
-        &.-warning {       
-            color: $warning;             
-            border: tall $warning;
-            background: ansi_default;
-            &:hover {
-                background: $ansi-background;
-            }
-        }
-        &.-error {         
-            color: $error;           
-            border: tall $error;
-            background: ansi_default;
-            &:hover {
-                background: $ansi-background;
-            }
-        }
+    _VARIANT_MATERIALS: ClassVar[dict[str, Material]] = {
+        "default": Material(
+            surface=SurfaceColour,
+            ink=ButtonForegroundColour,
+            border=BorderSpec.uniform("tall", BorderColour),
+        ),
+        "primary": Material(
+            surface=PrimaryColour,
+            ink=ButtonForegroundColour,
+            border=BorderSpec.uniform("tall", PrimaryColour),
+        ),
+        "success": Material(
+            surface=SuccessColour,
+            ink=ButtonForegroundColour,
+            border=BorderSpec.uniform("tall", SuccessColour),
+        ),
+        "warning": Material(
+            surface=WarningColour,
+            ink=ButtonForegroundColour,
+            border=BorderSpec.uniform("tall", WarningColour),
+        ),
+        "error": Material(
+            surface=ErrorColour,
+            ink=ButtonForegroundColour,
+            border=BorderSpec.uniform("tall", ErrorColour),
+        ),
     }
-    
-    Button {
-        width: auto;
-        min-width: 16;
-        height:auto;
-        line-pad: 1;
-        text-align: center;
-        content-align: center middle;
-        pointer: pointer;
-
-        &.-style-flat {
-            text-style: bold;
-            color: auto 90%;
-            background: $surface;
-            border: block $surface;
-            &:hover {
-                background: $primary;
-                border: block $primary;
-            }
-            &:focus {
-                text-style: $button-focus-text-style;
-            }
-            &.-active {
-                background: $surface;
-                border: block $surface;
-                tint: $background 30%;
-            }
-            &:disabled {
-                color: auto 50%;
-                pointer: not-allowed;
-            }
-
-            &.-primary {
-                background: $primary-muted;
-                border: block $primary-muted;
-                color: $text-primary;
-                &:hover {
-                    color: $text;
-                    background: $primary;
-                    border: block $primary;
-                }
-            }
-            &.-success {
-                background: $success-muted;
-                border: block $success-muted;
-                color: $text-success;
-                &:hover {
-                    color: $text;
-                    background: $success;
-                    border: block $success;
-                }
-            }
-            &.-warning {
-                background: $warning-muted;
-                border: block $warning-muted;
-                color: $text-warning;
-                &:hover {
-                    color: $text;
-                    background: $warning;
-                    border: block $warning;
-                }
-            }
-            &.-error {
-                background: $error-muted;
-                border: block $error-muted;
-                color: $text-error;
-                &:hover {
-                    color: $text;
-                    background: $error;
-                    border: block $error;
-                }
-            }
-        }
-        &.-style-default {
-            text-style: bold;
-            color: $button-foreground;
-            background: $surface;
-            border: none;
-            border-top: tall $surface-lighten-1;
-            border-bottom: tall $surface-darken-1;
-            
-
-            &.-textual-compact {
-                border: none !important;
-            }
-
-            &:disabled {
-                text-opacity: 0.6;
-                pointer: not-allowed;
-            }
-
-            &:focus {
-                text-style: $button-focus-text-style;
-                background-tint: $foreground 5%;
-            }
-            &:hover {
-                border-top: tall $surface;
-                background: $surface-darken-1;
-            }
-    
-            &.-active {
-                background: $surface;
-                border-bottom: tall $surface-lighten-1;
-                border-top: tall $surface-darken-1;
-                tint: $background 30%;
-            }
-
-            &.-primary {
-                color: $button-color-foreground;
-                background: $primary;
-                border-top: tall $primary-lighten-3;
-                border-bottom: tall $primary-darken-3;
-
-                &:hover {
-                    background: $primary-darken-2;
-                    border-top: tall $primary;
-                }
-
-                &.-active {
-                    background: $primary;
-                    border-bottom: tall $primary-lighten-3;
-                    border-top: tall $primary-darken-3;
-                }
-            }
-
-            &.-success {
-                color: $button-color-foreground;
-                background: $success;
-                border-top: tall $success-lighten-2;
-                border-bottom: tall $success-darken-3;
-
-                &:hover {
-                    background: $success-darken-2;
-                    border-top: tall $success;
-                }
-
-                &.-active {
-                    background: $success;
-                    border-bottom: tall $success-lighten-2;
-                    border-top: tall $success-darken-2;
-                }
-            }
-
-            &.-warning{
-                color: $button-color-foreground;
-                background: $warning;
-                border-top: tall $warning-lighten-2;
-                border-bottom: tall $warning-darken-3;
-
-                &:hover {
-                    background: $warning-darken-2;
-                    border-top: tall $warning;
-                }
-
-                &.-active {
-                    background: $warning;
-                    border-bottom: tall $warning-lighten-2;
-                    border-top: tall $warning-darken-2;
-                }
-            }
-
-            &.-error {
-                color: $button-color-foreground;
-                background: $error;
-                border-top: tall $error-lighten-2;
-                border-bottom: tall $error-darken-3;
-
-                &:hover {
-                    background: $error-darken-1;
-                    border-top: tall $error;
-                }
-
-                &.-active {
-                    background: $error;
-                    border-bottom: tall $error-lighten-2;
-                    border-top: tall $error-darken-2;
-                }
-            }
-        }
-    }
-    """
 
 
     label: reactive[ContentText] = reactive[ContentText](Content.empty())
@@ -303,7 +141,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
     variant = reactive("default", init=False)
     """The variant name for the button."""
 
-    compact = reactive(False, toggle_class="-textual-compact")
+    compact = reactive(False)
     """Make the button compact (without borders)."""
 
     flat = reactive(False)
@@ -336,7 +174,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         action: str | None = None,
@@ -357,7 +195,8 @@ class Button(PrimaryActivation, Widget, can_focus=True):
             compact: Enable compact button style.
             flat: Enable alternative flat look buttons.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        self._is_pressed_active: bool = False
+        super().__init__(name=name, id=id, disabled=disabled)
 
         if label is None:
             label = ""
@@ -389,17 +228,17 @@ class Button(PrimaryActivation, Widget, can_focus=True):
     def validate_variant(self, variant: str) -> str:
         if variant not in _VALID_BUTTON_VARIANTS:
             raise InvalidButtonVariant(
-                f"Valid button variants are {friendly_list(_VALID_BUTTON_VARIANTS)}"
+                f"Valid button variants are {', '.join(repr(v) for v in sorted(_VALID_BUTTON_VARIANTS))}"
             )
         return variant
 
-    def watch_variant(self, old_variant: str, variant: str):
-        self.remove_class(f"-{old_variant}")
-        self.add_class(f"-{variant}")
+    def watch_variant(self, old_variant: str, variant: str) -> None:
+        mat = self._VARIANT_MATERIALS.get(variant, self._VARIANT_MATERIALS["default"])
+        self.shader.rest = mat
+        self._on_shader_override_changed(False)
 
     def watch_flat(self, flat: bool) -> None:
-        self.set_class(flat, "-style-flat")
-        self.set_class(not flat, "-style-default")
+        self.refresh_paint()
 
     def validate_label(self, label: ContentText) -> Content:
         """Parse markup for self.label"""
@@ -424,7 +263,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
 
         A press is refused while the active effect of the previous one shows, so one
         gesture cannot press twice; a caller pressing again waits for this."""
-        return not self.has_class("-active")
+        return not self._is_pressed_active
 
     @on(events.Click)
     async def _on_click(self, event: events.Click) -> None:
@@ -453,12 +292,23 @@ class Button(PrimaryActivation, Widget, can_focus=True):
             )
         return self
 
+    def interaction_flags(self) -> InteractionFlag:
+        flags = super().interaction_flags()
+        if self._is_pressed_active:
+            flags |= InteractionFlag.ACTIVE
+        return flags
+
+    def _set_active_press(self, active: bool) -> None:
+        self._is_pressed_active = active
+        self._active_press = active
+        self.refresh_paint()
+
     def _start_active_affect(self) -> None:
         """Start a small animation to show the button was clicked."""
         if self.active_effect_duration > 0:
-            self.add_class("-active")
+            self._set_active_press(True)
             self.set_timer(
-                self.active_effect_duration, partial(self.remove_class, "-active")
+                self.active_effect_duration, partial(self._set_active_press, False)
             )
 
     @MethodBinding.declare("enter")
@@ -474,7 +324,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         flat: bool = False,
     ) -> Button:
@@ -497,7 +347,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
             variant="success",
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             flat=flat,
         )
@@ -509,7 +359,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         flat: bool = False,
     ) -> Button:
@@ -532,7 +382,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
             variant="warning",
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             flat=flat,
         )
@@ -544,7 +394,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         flat: bool = False,
     ) -> Button:
@@ -567,7 +417,7 @@ class Button(PrimaryActivation, Widget, can_focus=True):
             variant="error",
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             flat=flat,
         )

@@ -4,8 +4,8 @@ The Style class contains all the information needed to generate styled terminal 
 You won't often need to create Style objects directly, if you are using [Content][textual.content.Content] for output.
 But you might want to use styles for more customized widgets.
 """
-
 from __future__ import annotations
+
 
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
@@ -19,10 +19,6 @@ from rich.terminal_theme import TerminalTheme
 
 from textual._context import active_app
 from textual.color import Color
-
-if TYPE_CHECKING:
-    from textual.css.styles import StylesBase
-
 
 _get_hash_attributes = attrgetter(
     "background",
@@ -323,11 +319,7 @@ class Style:
         """
         from textual.markup import parse_style
 
-        try:
-            app = active_app.get()
-        except LookupError:
-            return parse_style(text_style, variables)
-        return app.stylesheet.parse_style(text_style)
+        return parse_style(text_style, variables)
 
     @classmethod
     def _normalize_markup_tag(cls, text_style: str) -> str:
@@ -384,11 +376,11 @@ class Style:
         )
 
     @classmethod
-    def from_styles(cls, styles: StylesBase) -> Style:
+    def from_styles(cls, styles: BoundMaterial) -> Style:
         """Create a Visual Style from a Textual styles object.
 
         Args:
-            styles: A Styles object, such as `my_widget.styles`.
+            styles: A Styles object, such as `my_widget.bound_material`.
 
         """
         text_style = styles.text_style

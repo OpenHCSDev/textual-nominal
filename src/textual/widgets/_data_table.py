@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 import functools
 from dataclasses import dataclass
@@ -41,7 +89,6 @@ from textual.render import measure
 from textual.scroll_view import ScrollView
 from textual._paint_state import PaintState
 from textual.strip import Strip
-from textual.widget import PseudoClasses
 from textual._on import on
 
 if TYPE_CHECKING:
@@ -210,13 +257,13 @@ class Styled:
 
 
 CellCacheKey: TypeAlias = (
-    "tuple[RowKey, ColumnKey, Style, bool, bool, bool, int, PseudoClasses]"
+    "tuple[RowKey, ColumnKey, Style, bool, bool, bool, int]"
 )
 LineCacheKey: TypeAlias = (
-    "tuple[int, int, int, int, Coordinate, Coordinate, Style, CursorType, bool, int, PseudoClasses]"
+    "tuple[int, int, int, int, Coordinate, Coordinate, Style, CursorType, bool, int]"
 )
 RowCacheKey: TypeAlias = (
-    "tuple[RowKey, int, Style, Coordinate, Coordinate, CursorType, bool, bool, int, PseudoClasses]"
+    "tuple[RowKey, int, Style, Coordinate, Coordinate, CursorType, bool, bool, int]"
 )
 CursorType = Literal["cell", "row", "column", "none"]
 """The valid types of cursors for [`DataTable.cursor_type`][textual.widgets.DataTable.cursor_type]."""
@@ -505,17 +552,10 @@ class DataTable(
 
     ALLOW_SELECT = False
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "datatable--cursor",
-        "datatable--hover",
-        "datatable--fixed",
-        "datatable--fixed-cursor",
-        "datatable--header",
-        "datatable--header-cursor",
-        "datatable--header-hover",
-        "datatable--odd-row",
-        "datatable--even-row",
-    }
+    hull_height = AUTO
+    hull_max_height = Scalar.parse('100%', Unit.HEIGHT)
+    material = Material(surface=SurfaceColour, ink=ForegroundColour)
+    part_materials = {'datatable--cursor': Material(surface=SurfaceHoverColour, ink=ForegroundColour), 'datatable--even-row': Material(surface=SurfaceHoverColour, surface_alpha=0.5), 'datatable--fixed': Material(surface=SecondaryColour, ink=ForegroundColour), 'datatable--fixed-cursor': Material(surface=SurfaceHoverColour, ink=ForegroundColour), 'datatable--header': Material(surface=PanelColour, ink=ForegroundColour, emphasis=BOLD_STYLE), 'datatable--header-cursor': Material(surface=AccentColour, ink=ForegroundColour), 'datatable--header-hover': Material(surface=AccentColour, surface_alpha=0.3), 'datatable--hover': Material(surface=BlockHoverBackgroundColour), 'datatable--odd-row': EMPTY_MATERIAL}
     """
     | Class | Description |
     | :- | :- |
@@ -530,88 +570,6 @@ class DataTable(
     | `datatable--odd-row` | Target odd rows (row indices start at 0) if zebra_stripes. |
     """
 
-    DEFAULT_CSS = """
-    DataTable {
-        background: $surface;
-        color: $foreground;
-        height: auto;
-        max-height: 100%;
-        &.datatable--fixed-cursor {
-            background: $block-cursor-blurred-background;
-        }
-
-        &:focus {
-            background-tint: $foreground 5%;
-            & > .datatable--cursor {
-                background: $block-cursor-background;
-                color: $block-cursor-foreground;
-                text-style: $block-cursor-text-style;
-            }
-
-            & > .datatable--header {
-                background-tint: $foreground 5%;
-            }
-
-            & > .datatable--fixed-cursor {
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;
-            }
-        }
-
-        &:dark {
-            & > .datatable--even-row {
-                background: $surface-darken-1 40%;
-            }
-        }
-
-        & > .datatable--header {
-            text-style: bold;
-            background: $panel;
-            color: $foreground;
-        }
-        &:ansi > .datatable--header {
-            background: ansi_bright_blue;
-            color: ansi_default;
-        }
-
-        & > .datatable--fixed {
-            background: $secondary-muted;
-            color: $foreground;
-        }
-
-        & > .datatable--odd-row {
-
-        }
-
-        & > .datatable--even-row {
-            background: $surface-lighten-1 50%;
-        }
-
-        & > .datatable--cursor {
-            background: $block-cursor-blurred-background;
-            color: $block-cursor-blurred-foreground;
-            text-style: $block-cursor-blurred-text-style;
-        }
-
-        & > .datatable--fixed-cursor {
-            background: $block-cursor-blurred-background;
-            color: $foreground;
-        }
-
-        & > .datatable--header-cursor {
-            background: $accent-darken-1;
-            color: $foreground;
-        }
-
-        & > .datatable--header-hover {
-            background: $accent 30%;
-        }
-
-        & > .datatable--hover {
-            background: $block-hover-background;
-        }
-    }
-    """
 
     show_header = Reactive(True)
     show_row_labels = Reactive(True)
@@ -754,7 +712,7 @@ class DataTable(
         cell_padding: int = 1,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initializes a widget to display tabular data.
@@ -788,7 +746,7 @@ class DataTable(
             disabled: Whether the widget is disabled or not.
         """
 
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._data: dict[RowKey, dict[ColumnKey, CellType]] = {}
         """Contains the cells of the table, indexed by row key and column key.
         The final positioning of a cell on screen cannot be determined solely by this
@@ -829,7 +787,7 @@ class DataTable(
         self._ordered_row_cache: LRUCache[tuple[int, int], list[Row]] = LRUCache(1)
         """Caches row ordering - key is (num_rows, update_count)."""
 
-        self._pseudo_class_state = PseudoClasses(False, False, False)
+        self._pseudo_class_state = InteractionFlag.REST
         """The pseudo-class state is used as part of cache keys to ensure that, for example,
         when we lose focus on the DataTable, rules which apply to :focus are invalidated
         and we prevent lingering styles."""
@@ -2533,7 +2491,7 @@ class DataTable(
         return strip
 
     def render_lines(self, crop: Region) -> list[Strip]:
-        self._pseudo_class_state = self.get_pseudo_class_state()
+        self._pseudo_class_state = self.interaction_flags()
         return super().render_lines(crop)
 
     def _should_highlight(

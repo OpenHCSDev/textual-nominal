@@ -1,10 +1,6 @@
-"""
-Export some objects that are used by Textual and that help document other features.
-"""
+"""Public structural and callback type aliases for Textual."""
 
-from textual._animator import Animatable, EasingFunction
 from textual._context import NoActiveAppError
-from textual._path import CSSPathError, CSSPathType
 from textual._types import (
     AnimationLevel,
     CallbackType,
@@ -15,7 +11,9 @@ from textual._types import (
 )
 from textual._widget_navigation import Direction
 from textual.actions import ActionParseResult
-from textual.css.styles import RenderStyles
+from textual.engine.clock import FrameTick, KinematicTrack, ResponseCurve, Simulated, TickClock
+from textual.engine.entity import Entity, NoScreen
+from textual.engine.material import BoundMaterial, Material, SurfacePart
 from textual.widgets._directory_tree import DirEntry
 from textual.widgets._input import InputValidationOn
 from textual.widgets._option_list import (
@@ -23,30 +21,33 @@ from textual.widgets._option_list import (
     OptionDoesNotExist,
     OptionListContent,
 )
-from textual.widgets._placeholder import PlaceholderVariant
 from textual.widgets._select import NoSelection, SelectType
 
 __all__ = [
     "ActionParseResult",
-    "Animatable",
     "AnimationLevel",
+    "BoundMaterial",
     "CallbackType",
-    "CSSPathError",
-    "CSSPathType",
     "DirEntry",
     "Direction",
     "DuplicateID",
-    "EasingFunction",
+    "Entity",
+    "FrameTick",
     "IgnoreReturnCallbackType",
     "InputValidationOn",
+    "KinematicTrack",
+    "Material",
     "MessageTarget",
     "NoActiveAppError",
+    "NoScreen",
     "NoSelection",
     "OptionDoesNotExist",
     "OptionListContent",
-    "PlaceholderVariant",
-    "RenderStyles",
+    "ResponseCurve",
     "SelectType",
+    "Simulated",
+    "SurfacePart",
+    "TickClock",
     "UnusedParameter",
     "WatchCallbackType",
 ]

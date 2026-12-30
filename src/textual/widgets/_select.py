@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._activation import PrimaryActivation
 
@@ -12,7 +60,7 @@ from rich.text import Text
 from textual import events, on
 from textual.binding import MethodBinding
 from textual.containers import Horizontal, Vertical
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.message import Message
 from formbridge.navigation_commands import ActivateSelection, NavigationCommand, SelectCursor
 from textual.navigation import MovesCursor
@@ -191,50 +239,11 @@ class SelectOverlay(OptionList):
 class SelectCurrent(Horizontal):
     """Displays the currently selected option."""
 
-    DEFAULT_CSS = """
-    SelectCurrent {
-        border: tall $border-blurred;
-        color: $foreground;
-        background: $surface;
-        width: 1fr;
-        height: auto;
-        padding: 0 2;
-        pointer: pointer;
-
-        &.-textual-compact {
-            border: none !important;
-        }
-
-        &:ansi {
-            border: tall $border-blurred;
-            color: ansi_default;
-            background: ansi_default;
-            &:focus {
-                border: tall $border;
-            }
-        }
-
-        Static#label {
-            width: 1fr;
-            height: auto;
-            color: $foreground 50%;
-            background: transparent;
-        }
-
-        &.-has-value Static#label {
-            color: $foreground;
-        }
-
-        .arrow {
-            box-sizing: content-box;
-            width: 1;
-            height: 1;
-            padding: 0 0 0 1;
-            color: $foreground 50%;
-            background: transparent;
-        }
-    }
-    """
+    hull_width = FILL
+    hull_height = AUTO
+    hull_padding = Spacing(0, 2, 0, 2)
+    hull_pointer = 'pointer'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
 
     ALLOW_SELECT = False
 
@@ -262,19 +271,19 @@ class SelectCurrent(Horizontal):
         """
         self.label = label
         self.has_value = label is not Select.NULL
-        self.query_one("#label", Static).update(
+        self.get_widget_by_id("label", Static).update(
             self.placeholder if isinstance(label, NoSelection) else label
         )
 
     def compose(self) -> ComposeResult:
         """Compose label and down arrow."""
         yield NonSelectableStatic(self.placeholder, id="label")
-        yield NonSelectableStatic("▼", classes="arrow down-arrow")
-        yield NonSelectableStatic("▲", classes="arrow up-arrow")
+        yield NonSelectableStatic("▼")
+        yield NonSelectableStatic("▲")
 
     def _watch_has_value(self, has_value: bool) -> None:
         """Toggle the class."""
-        self.set_class(has_value, "-has-value")
+        self.refresh_paint()
 
     @on(events.Click)
     def _on_click(self, event: events.Click) -> None:
@@ -311,60 +320,9 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
 
     ALLOW_SELECT = False
 
-    DEFAULT_CSS = """
-    Select {
-        height: auto;
-        color: $foreground;
-
-        &.-textual-compact {
-            & > SelectCurrent {
-                padding: 0 1 0 0;
-                border: none !important;
-            }            
-        }
-        
-        .up-arrow {
-            display: none;
-        }
-
-        &:focus > SelectCurrent {
-            border: tall $border;
-            background-tint: $foreground 5%;
-        }
-
-        & > SelectOverlay {
-            width: 1fr;
-            display: none;
-            height: auto;
-            max-height: 12;
-            overlay: screen;
-            constrain: none inside;
-            color: $foreground;
-            border: tall $border-blurred;
-            background: $surface;
-            &:focus {
-                background-tint: $foreground 5%;
-            }
-            & > .option-list--option {
-                padding: 0 1;
-            }
-        }
-
-        &.-expanded {
-            .down-arrow {
-                display: none;
-            }
-            .up-arrow {
-                display: block;
-            }
-            & > SelectOverlay {
-                display: block;
-            }
-        }
-
-    }
-
-    """
+    hull_height = AUTO
+    material = Material(ink=ForegroundColour)
+    part_materials = {'option-list--option': EMPTY_MATERIAL}
 
     expanded: var[bool] = var(False, init=False)
     """True to show the overlay, otherwise False."""
@@ -378,7 +336,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
     exception.
     """
 
-    compact = reactive(False, toggle_class="-textual-compact")
+    compact = reactive(False)
     """Make the select compact (without borders)."""
 
     @rich.repr.auto
@@ -419,7 +377,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
         type_to_search: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -447,7 +405,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
         Raises:
             EmptySelectError: If no options are provided and `allow_blank` is `False`.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._allow_blank = allow_blank
         self.prompt = prompt
         self._value = value
@@ -468,7 +426,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
         type_to_search: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         compact: bool = False,
     ) -> Select[SelectType]:
@@ -506,7 +464,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
             type_to_search=type_to_search,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             compact=compact,
         )
@@ -670,7 +628,7 @@ class Select(MovesCursor, PrimaryActivation, Generic[SelectType], Vertical,
         except NoMatches:
             # The widget has likely been removed
             return
-        self.set_class(expanded, "-expanded")
+        self.query_one(SelectOverlay).display = expanded
         if expanded:
             overlay.focus(scroll_visible=False)
             if self.value is self.NULL:

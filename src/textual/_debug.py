@@ -1,8 +1,8 @@
 """
 Functions related to debugging.
 """
-
 from __future__ import annotations
+
 
 from textual import constants
 

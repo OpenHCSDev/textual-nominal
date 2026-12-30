@@ -3,10 +3,10 @@ Functions for *walking* the DOM.
 
 !!! note
 
-    For most purposes you would be better off using [query][textual.dom.DOMNode.query], which uses these functions internally.
+    For most purposes you would be better off using [query][textual.engine.entity.Entity.query], which uses these functions internally.
 """
-
 from __future__ import annotations
+
 
 from collections import deque
 from operator import attrgetter
@@ -15,20 +15,20 @@ from typing import TYPE_CHECKING, Iterable, Iterator, TypeVar, overload
 from textual.geometry import Shape
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.widget import Widget
 
-    WalkType = TypeVar("WalkType", bound=DOMNode)
+    WalkType = TypeVar("WalkType", bound=Entity)
 
 
 if TYPE_CHECKING:
 
     @overload
     def walk_depth_first(
-        root: DOMNode,
+        root: Entity,
         *,
         with_root: bool = True,
-    ) -> Iterable[DOMNode]: ...
+    ) -> Iterable[Entity]: ...
 
     @overload
     def walk_depth_first(
@@ -40,27 +40,27 @@ if TYPE_CHECKING:
 
 
 def walk_depth_first(
-    root: DOMNode,
+    root: Entity,
     filter_type: type[WalkType] | None = None,
     *,
     with_root: bool = True,
-) -> Iterable[DOMNode] | Iterable[WalkType]:
+) -> Iterable[Entity] | Iterable[WalkType]:
     """Walk the tree depth first (parents first).
 
     !!! note
 
         Avoid changing the DOM (mounting, removing etc.) while iterating with this function.
-        Consider [walk_children][textual.dom.DOMNode.walk_children] which doesn't have this limitation.
+        Consider [walk_children][textual.engine.entity.Entity.walk_children] which doesn't have this limitation.
 
     Args:
         root: The root note (starting point).
-        filter_type: Optional DOMNode subclass to filter by, or `None` for no filter.
+        filter_type: Optional Entity subclass to filter by, or `None` for no filter.
         with_root: Include the root in the walk.
 
     Returns:
         An iterable of DOMNodes, or the type specified in `filter_type`.
     """
-    stack: list[Iterator[DOMNode]] = [iter(root.children)]
+    stack: list[Iterator[Entity]] = [iter(root.children)]
     pop = stack.pop
     push = stack.append
 
@@ -91,10 +91,10 @@ if TYPE_CHECKING:
 
     @overload
     def walk_breadth_first(
-        root: DOMNode,
+        root: Entity,
         *,
         with_root: bool = True,
-    ) -> Iterable[DOMNode]: ...
+    ) -> Iterable[Entity]: ...
 
     @overload
     def walk_breadth_first(
@@ -106,32 +106,32 @@ if TYPE_CHECKING:
 
 
 def walk_breadth_first(
-    root: DOMNode,
+    root: Entity,
     filter_type: type[WalkType] | None = None,
     *,
     with_root: bool = True,
-) -> Iterable[DOMNode] | Iterable[WalkType]:
+) -> Iterable[Entity] | Iterable[WalkType]:
     """Walk the tree breadth first (children first).
 
     !!! note
 
         Avoid changing the DOM (mounting, removing etc.) while iterating with this function.
-        Consider [walk_children][textual.dom.DOMNode.walk_children] which doesn't have this limitation.
+        Consider [walk_children][textual.engine.entity.Entity.walk_children] which doesn't have this limitation.
 
     Args:
         root: The root note (starting point).
-        filter_type: Optional DOMNode subclass to filter by, or `None` for no filter.
+        filter_type: Optional Entity subclass to filter by, or `None` for no filter.
         with_root: Include the root in the walk.
 
     Returns:
         An iterable of DOMNodes, or the type specified in `filter_type`.
     """
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
-    queue: deque[DOMNode] = deque()
+    queue: deque[Entity] = deque()
     popleft = queue.popleft
     extend = queue.extend
-    check_type = filter_type or DOMNode
+    check_type = filter_type or Entity
 
     if with_root and isinstance(root, check_type):
         yield root
@@ -144,8 +144,8 @@ def walk_breadth_first(
 
 
 def walk_breadth_search_id(
-    root: DOMNode, node_id: str, *, with_root: bool = True
-) -> DOMNode | None:
+    root: Entity, node_id: str, *, with_root: bool = True
+) -> Entity | None:
     """Special case to walk breadth first searching for a node with a given id.
 
     This is more efficient than [walk_breadth_first][textual.walk.walk_breadth_first] for this special case, as it can use an index.
@@ -156,13 +156,13 @@ def walk_breadth_search_id(
         with_root: Consider the root node? If the root has the node id, then return it.
 
     Returns:
-        A DOMNode if a node was found, otherwise `None`.
+        A Entity if a node was found, otherwise `None`.
     """
 
     if with_root and root.id == node_id:
         return root
 
-    queue: deque[DOMNode] = deque()
+    queue: deque[Entity] = deque()
     queue.append(root)
 
     while queue:
@@ -174,7 +174,7 @@ def walk_breadth_search_id(
 
 
 def walk_selectable_widgets(
-    root: Widget, bounds: Shape, containers: set[DOMNode]
+    root: Widget, bounds: Shape, containers: set[Entity]
 ) -> Iterable[Widget]:
     """Walk the tree depth first in select order (top to bottom, then left to right).
 
@@ -192,7 +192,7 @@ def walk_selectable_widgets(
 
     get_selection_order = attrgetter("_selection_order")
 
-    def get_children(node: DOMNode) -> list[Widget]:
+    def get_children(node: Entity) -> list[Widget]:
         """Get children, sorted in selection order, and potentially filtered by selection bounds.
 
         Args:

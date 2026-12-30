@@ -1,12 +1,60 @@
 """Provides a widget for switching between the display of its immediate children."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Optional
 
 from textual.await_complete import AwaitComplete
 from textual.containers import Container
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.events import Mount
 from textual.reactive import reactive
 from textual.widget import Widget
@@ -21,12 +69,7 @@ class ContentSwitcher(Container):
         Children that have no ID will be hidden and ignored.
     """
 
-    DEFAULT_CSS = """
-    ContentSwitcher {
-        height: auto;
-    }
-
-    """
+    hull_height = AUTO
 
     current: reactive[str | None] = reactive[Optional[str]](None, init=False)
     """The ID of the currently-displayed widget.
@@ -35,7 +78,7 @@ class ContentSwitcher(Container):
 
     Note:
         If set to an unknown ID, this will result in
-        [`NoMatches`][textual.css.query.NoMatches] being raised.
+        [`NoMatches`][textual.engine.query.NoMatches] being raised.
     """
 
     def __init__(
@@ -43,7 +86,7 @@ class ContentSwitcher(Container):
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         initial: str | None = None,
     ) -> None:
@@ -64,7 +107,7 @@ class ContentSwitcher(Container):
             *children,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         self._initial = initial

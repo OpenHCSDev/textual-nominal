@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Iterable, Sequence, cast
 from typing_extensions import Literal
 
 from textual.box_model import BoxModel
-from textual.css.scalar import Scalar
+from textual.engine.scalars import Scalar
 from textual.box_model import BoxGeometry
 from textual.geometry import Size
 

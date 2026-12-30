@@ -1,4 +1,53 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    SurfacePart as Component,
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from dataclasses import dataclass, field
 from enum import auto
@@ -11,7 +60,6 @@ from textual import _widget_navigation, events
 from textual._activation import Activation
 from textual._loop import loop_last
 from textual.cache import LRUCache
-from textual.css.native import Component
 from textual.geometry import Region, Size, Spacing, clamp
 from textual.message import Message
 from textual.navigation import ListNavigation
@@ -157,53 +205,14 @@ class OptionList(ListNavigation, ScrollView, can_focus=True):
     | up | Move the highlight up. |
     """
 
-    DEFAULT_CSS = """
-    OptionList {
-        height: auto;
-        max-height: 100%;
-        color: $foreground;
-        overflow-x: hidden;
-        border: tall $border-blurred;
-        padding: 0 1;
-        background: $surface;
-        &.-textual-compact {
-            border: none !important;
-            padding: 0;
-            & > .option-list--option {
-                padding: 0;
-            }
-        }
-        & > .option-list--option-highlighted {
-            color: $block-cursor-blurred-foreground;
-            background: $block-cursor-blurred-background;
-            text-style: $block-cursor-blurred-text-style;
-        }
-        &:focus {
-            border: tall $border;
-            background-tint: $foreground 5%;
-            & > .option-list--option-highlighted {
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;
-                text-style: $block-cursor-text-style;
-            }
-        }
-        & > .option-list--separator {
-            color: $foreground 15%;
-        }
-        & > .option-list--option-highlighted {
-            color: $foreground;
-            background: $block-cursor-blurred-background;
-        }
-        & > .option-list--option-disabled {
-            color: $text-disabled;
-        }
-        & > .option-list--option-hover {
-            background: $block-hover-background;
-        }
-    }
-    """
+    hull_height = AUTO
+    hull_max_height = Scalar.parse('100%', Unit.HEIGHT)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_overflow_x = 'hidden'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'option-list--option': Material(padding=Spacing(0, 1, 0, 1)), 'option-list--option-disabled': Material(ink=ForegroundMutedColour), 'option-list--option-highlighted': Material(surface=SurfaceHoverColour, ink=ForegroundColour), 'option-list--option-hover': Material(surface=BlockHoverBackgroundColour), 'option-list--separator': Material(ink=ForegroundColour, ink_alpha=0.15)}
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {part.css_name for part in OptionListComponent}
     """
     | Class | Description |
     | :- | :- |
@@ -220,7 +229,7 @@ class OptionList(ListNavigation, ScrollView, can_focus=True):
     _mouse_hovering_over: reactive[int | None] = reactive(None)
     """The index of the option under the mouse or `None`."""
 
-    compact: reactive[bool] = reactive(False, toggle_class="-textual-compact")
+    compact: reactive[bool] = reactive(False)
     """Enable compact display?"""
 
     class OptionMessage(Message):
@@ -280,7 +289,7 @@ class OptionList(ListNavigation, ScrollView, can_focus=True):
         *content: OptionListContent,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         markup: bool = True,
         compact: bool = False,
@@ -296,7 +305,7 @@ class OptionList(ListNavigation, ScrollView, can_focus=True):
             markup: Strips should be rendered as content markup if `True`, or plain text if `False`.
             compact: Enable compact style?
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._markup = markup
         self.compact = compact
         self._options: list[Option] = []

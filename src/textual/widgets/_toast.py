@@ -1,6 +1,54 @@
 """Widgets for showing notification messages in toasts."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import ClassVar
 
@@ -8,92 +56,43 @@ from textual import on
 from textual.layouts.vertical import VerticalLayout
 from textual.containers import Container
 from textual.content import Content
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.events import Click, Mount
 from textual.notifications import Notification, Notifications
 from textual.widgets._static import Static
 from textual._on import on
 
 
-class ToastHolder(Container, inherit_css=False):
+class ToastHolder(Container):
     """Container that holds a single toast.
 
     Used to control the alignment of each of the toasts in the main toast
     container.
     """
 
-    DEFAULT_CSS = """
-    ToastHolder {
-        align-horizontal: right;
-        width: 1fr;
-        height: auto;
-        visibility: hidden;        
-    }
-    """
+    hull_width = FILL
+    hull_height = AUTO
+    hull_align_horizontal = 'right'
+    starts_visible = False
 
 
-class Toast(Static, inherit_css=False):
+class Toast(Static):
     """A widget for displaying short-lived notifications."""
 
-    DEFAULT_CSS = """
-    Toast {
-        width: 60;
-        max-width: 50%;
-        height: auto;
-        margin-top: 1;
-        visibility: visible;        
-        padding: 1 1;
-        background: $panel-lighten-1;
-        link-background: initial;
-        link-color: $foreground;
-        link-style: underline;
-        link-background-hover: $primary;
-        link-color-hover: $foreground;
-        link-style-hover: bold not underline;
+    hull_width = Scalar.from_number(60)
+    hull_height = AUTO
+    hull_max_width = Scalar.parse('50%', Unit.WIDTH)
+    hull_padding = Spacing(1, 1, 1, 1)
+    hull_margin = Spacing(1, 0, 0, 0)
+    material = Material(surface=BoostColour)
+    part_materials = {'toast--title': Material(ink=ForegroundColour, emphasis=BOLD_STYLE)}
 
-        &:ansi {
-            background: $ansi-background;
-        }
-    }
-
-    .toast--title {
-        text-style: bold;
-        color: $foreground;
-    }
-
-    Toast.-information {
-        border-left: outer $success;
-    }
-
-    Toast.-information .toast--title {
-        color: $text-success;
-    }
-
-    Toast.-warning {
-        border-left: outer $warning;
-    }
-
-    Toast.-warning .toast--title {
-        color: $text-warning;
-    }
-
-    Toast.-error {
-        border-left: outer $error;
-    }
-
-    Toast.-error .toast--title {
-       color: $text-error;
-    }
-    """
-
-    COMPONENT_CLASSES: ClassVar[set[str]] = {"toast--title"}
     """
     | Class | Description |
     | :- | :- |
     | `toast--title` | Targets the title of the toast. |
     """
 
-    DEFAULT_CLASSES = "-textual-system"
 
     def __init__(self, notification: Notification) -> None:
         """Initialise the toast.
@@ -101,7 +100,7 @@ class Toast(Static, inherit_css=False):
         Args:
             notification: The notification to show in the toast.
         """
-        super().__init__(classes=f"-{notification.severity}")
+        super().__init__()
         self._notification = notification
         self._timeout = notification.time_left
 
@@ -146,24 +145,19 @@ class Toast(Static, inherit_css=False):
         (self.parent if isinstance(self.parent, ToastHolder) else self).remove()
 
 
-class ToastRack(Container, inherit_css=False):
+class ToastRack(Container):
     """A container for holding toasts."""
 
 
-    DEFAULT_CSS = """
-    ToastRack {
-        display: none;
-        layer: _toastrack;
-        width: 1fr;
-        height: auto;
-        dock: bottom;
-        align: right bottom;
-        visibility: hidden;
-        overflow-y: scroll;
-        margin-bottom: 1;         
-    }
-    """
-    DEFAULT_CLASSES = "-textual-system"
+    hull_width = FILL
+    hull_height = AUTO
+    hull_margin = Spacing(0, 0, 1, 0)
+    hull_dock = 'bottom'
+    hull_overflow_y = 'scroll'
+    hull_align_horizontal = 'right'
+    hull_align_vertical = 'bottom'
+    starts_displayed = False
+    starts_visible = False
 
     @staticmethod
     def _toast_id(notification: Notification) -> str:

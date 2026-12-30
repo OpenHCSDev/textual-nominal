@@ -10,10 +10,10 @@ from formbridge.navigation_commands import (
 )
 
 from textual.actions import SkipAction
-from textual.dom import DOMNode
+from textual.engine.entity import Entity
 
 
-class Navigable(NavigationTarget, DOMNode):
+class Navigable(NavigationTarget, Entity):
     """A node that answers navigation commands: each command's operation runs on it."""
 
 

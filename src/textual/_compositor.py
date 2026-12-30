@@ -9,8 +9,8 @@ queries regarding the widget under an offset, or the style under an offset.
 Additionally, the compositor can render portions of the screen which may have updated,
 without having to render the entire screen.
 """
-
 from __future__ import annotations
+
 
 from dataclasses import dataclass, field, replace
 from abc import ABC, abstractmethod
@@ -55,7 +55,7 @@ from textual.strip import Strip, StripRenderable
 from textual.widget import Widget
 
 from typing_extensions import TypeAlias
-from textual.dom import DOMNode
+from textual.engine.entity import Entity
 
 
 
@@ -472,7 +472,7 @@ class SubtreeGeometry(ABC, Generic[GeometryEntry]):
     def project_into(self, geometry: CompositorMap, key: SubtreeGeometryKey,
                      clip: SceneClip, clips: dict[Widget, SceneClip], root: Widget,
                      *, visible_only: bool, retained: set[Widget], bounds: Region,
-                     ancestry_root: Widget, ancestors: tuple[DOMNode, ...],
+                     ancestry_root: Widget, ancestors: tuple[Entity, ...],
                      require_root: bool = True, deadline: StepDeadline | None,
                      ) -> Generator[None, None, None]:
         """Publish the requested scene without retiring complete source geometry.
@@ -1821,10 +1821,8 @@ class Compositor:
             if not widget._is_mounted:
                 return
 
-            styles = widget.styles
-
-            if (visibility := styles.get_rule("visibility")) is not None:
-                visible = visibility == "visible"
+            if widget.has_explicit_visibility:
+                visible = widget.visible
 
             if visible:
                 widgets.add(widget)

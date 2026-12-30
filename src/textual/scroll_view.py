@@ -1,12 +1,11 @@
 """
 `ScrollView` is a base class for [Line API](/guide/widgets#line-api) widgets.
 """
-
 from __future__ import annotations
+
 
 from rich.console import RenderableType
 
-from textual._animator import EasingFunction
 from textual._measurement import NATIVE_CONTAINER_SELECTION, STORED_VIRTUAL_SIZE, height_dependency
 from textual._types import AnimationLevel, CallbackType
 from textual.containers import ScrollableContainer
@@ -27,13 +26,6 @@ class ScrollView(ScrollableContainer):
     """
 
     ALLOW_MAXIMIZE = True
-
-    DEFAULT_CSS = """
-    ScrollView {
-        overflow-y: auto;
-        overflow-x: auto;
-    }
-    """
 
     @property
     def is_scrollable(self) -> bool:
@@ -133,7 +125,7 @@ class ScrollView(ScrollableContainer):
         animate: bool = True,
         speed: float | None = None,
         duration: float | None = None,
-        easing: EasingFunction | str | None = None,
+        easing: object = None,
         force: bool = False,
         on_complete: CallbackType | None = None,
         level: AnimationLevel = "basic",

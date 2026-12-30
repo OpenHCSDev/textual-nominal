@@ -1,6 +1,54 @@
 """Implements a progress bar widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from time import monotonic
 from typing import Callable, Optional, Type
@@ -96,7 +144,9 @@ UNUSED = UnusedParameter()
 class Bar(Widget, can_focus=False):
     """The bar portion of the progress bar."""
 
-    COMPONENT_CLASSES = {"bar--bar", "bar--complete", "bar--indeterminate"}
+    hull_width = Scalar.from_number(32)
+    hull_height = Scalar.from_number(1)
+    part_materials = {'bar--bar': Material(surface=SurfaceColour, ink=PrimaryColour), 'bar--complete': Material(surface=SurfaceColour, ink=SuccessColour), 'bar--indeterminate': Material(surface=SurfaceColour, ink=ErrorColour)}
     """
     The bar sub-widget provides the component classes that follow.
 
@@ -110,25 +160,6 @@ class Bar(Widget, can_focus=False):
     | `bar--indeterminate` | Style of the bar when it's in an indeterminate state. |
     """
 
-    DEFAULT_CSS = """
-    Bar {
-        width: 32;
-        height: 1;
-
-        &> .bar--bar {
-            color: $primary;
-            background: $surface;
-        }
-        &> .bar--indeterminate {
-            color: $error;
-            background: $surface;
-        }
-        &> .bar--complete {
-            color: $success;
-            background: $surface;
-        }
-    }
-    """
 
     percentage: reactive[float | None] = reactive[Optional[float]](None)
     """The percentage of progress that has been completed."""
@@ -140,7 +171,7 @@ class Bar(Widget, can_focus=False):
         self,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         clock: Clock | None = None,
         gradient: Gradient | None = None,
@@ -148,7 +179,7 @@ class Bar(Widget, can_focus=False):
     ):
         """Create a bar for a [`ProgressBar`][textual.widgets.ProgressBar]."""
         self._clock = (clock or Clock()).clone()
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.set_reactive(Bar.gradient, gradient)
         self.bar_renderable = bar_renderable
 
@@ -221,12 +252,8 @@ class Bar(Widget, can_focus=False):
 class PercentageStatus(Label):
     """A label to display the percentage status of the progress bar."""
 
-    DEFAULT_CSS = """
-    PercentageStatus {
-        width: 5;
-        content-align-horizontal: right;
-    }
-    """
+    hull_width = Scalar.from_number(5)
+    hull_content_align_horizontal = 'right'
 
     percentage: reactive[int | None] = reactive[Optional[int]](None)
     """The percentage of progress that has been completed."""
@@ -241,12 +268,8 @@ class PercentageStatus(Label):
 class ETAStatus(Label):
     """A label to display the estimated time until completion of the progress bar."""
 
-    DEFAULT_CSS = """
-    ETAStatus {
-        width: 9;
-        content-align-horizontal: right;
-    }
-    """
+    hull_width = Scalar.from_number(9)
+    hull_content_align_horizontal = 'right'
     eta: reactive[float | None] = reactive[Optional[float]](None)
     """Estimated number of seconds till completion, or `None` if no estimate is available."""
 
@@ -270,12 +293,8 @@ class ProgressBar(HorizontalContainer, can_focus=False):
     """A progress bar widget."""
 
 
-    DEFAULT_CSS = """
-    ProgressBar {
-        width: auto;
-        height: 1;
-    }
-    """
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
 
     progress: reactive[float] = reactive(0.0)
     """The progress so far, in number of steps."""
@@ -316,7 +335,7 @@ class ProgressBar(HorizontalContainer, can_focus=False):
         show_eta: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         clock: Clock | None = None,
         gradient: Gradient | None = None,
@@ -350,7 +369,7 @@ class ProgressBar(HorizontalContainer, can_focus=False):
         """
         self._clock = clock or Clock()
         self._eta = ETA()
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.total = total
         self.show_bar = show_bar
         self.show_percentage = show_percentage

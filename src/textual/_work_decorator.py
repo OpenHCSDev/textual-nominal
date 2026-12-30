@@ -1,8 +1,8 @@
 """
 A decorator used to create [workers](/guide/workers).
 """
-
 from __future__ import annotations
+
 
 from functools import partial, wraps
 from inspect import iscoroutinefunction
@@ -125,10 +125,10 @@ def work(
             *args: DecoratorParamSpec.args, **kwargs: DecoratorParamSpec.kwargs
         ) -> Worker[ReturnType]:
             """The replaced callable."""
-            from textual.dom import DOMNode
+            from textual.engine.entity import Entity
 
             self = args[0]
-            assert isinstance(self, DOMNode)
+            assert isinstance(self, Entity)
 
             worker = cast(
                 "Worker[ReturnType]",

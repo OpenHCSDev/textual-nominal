@@ -10,8 +10,8 @@ Verbose events are excluded from the textual console, unless you explicitly requ
 textual console -v
 ```
 """
-
 from __future__ import annotations
+
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +29,7 @@ from textual.message import DeclaredMessage, Message
 MouseEventT = TypeVar("MouseEventT", bound="MouseEvent")
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.timer import Timer as TimerClass
     from textual.timer import TimerCallback
     from textual.widget import Widget
@@ -778,13 +778,13 @@ class Enter(Event, bubble=True, verbose=True):
 
     __slots__ = ["node"]
 
-    def __init__(self, node: DOMNode) -> None:
+    def __init__(self, node: Entity) -> None:
         self.node = node
         """The node directly under the mouse."""
         super().__init__()
 
     @property
-    def control(self) -> DOMNode:
+    def control(self) -> Entity:
         """Alias for the `node` under the mouse."""
         return self.node
 
@@ -803,13 +803,13 @@ class Leave(Event, bubble=True, verbose=True):
 
     __slots__ = ["node"]
 
-    def __init__(self, node: DOMNode) -> None:
+    def __init__(self, node: Entity) -> None:
         self.node = node
         """The node that was previously directly under the mouse."""
         super().__init__()
 
     @property
-    def control(self) -> DOMNode:
+    def control(self) -> Entity:
         """Alias for the `node` that was previously under the mouse."""
         return self.node
 

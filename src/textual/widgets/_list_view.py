@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import ClassVar, Iterable, Optional
 
@@ -29,37 +77,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
 
     ALLOW_MAXIMIZE = True
 
-    DEFAULT_CSS = """
-    ListView {
-        background: $surface;
-        & > ListItem {
-            color: $foreground;
-            height: auto;
-            overflow: hidden hidden;
-            width: 1fr;
-
-            &.-hovered {
-                background: $block-hover-background;
-            }
-            
-            &.-highlight {
-                color: $block-cursor-blurred-foreground;
-                background: $block-cursor-blurred-background;
-                text-style: $block-cursor-blurred-text-style;
-            }
-        }
-
-        &:focus {
-            background-tint: $foreground 5%;
-            & > ListItem.-highlight {
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;
-                text-style: $block-cursor-text-style;
-            }
-        }
-
-    }
-    """
+    material = Material(surface=SurfaceColour)
 
     """
     | Key(s) | Description |
@@ -133,7 +151,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
         initial_index: int | None = 0,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """
@@ -148,7 +166,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
             disabled: Whether the ListView is disabled or not.
         """
         super().__init__(
-            *children, name=name, id=id, classes=classes, disabled=disabled
+            *children, name=name, id=id, disabled=disabled
         )
         self._initial_index = initial_index
 
@@ -262,7 +280,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
             An awaitable that yields control to the event loop until
                 the DOM has been updated to reflect all children being removed.
         """
-        await_remove = self.query("ListView > ListItem").remove()
+        await_remove = self.query_children(ListItem).remove()
         self.index = None
         return await_remove
 
@@ -295,7 +313,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
             raise IndexError("pop from empty list")
 
         index = index if index is not None else -1
-        item_to_remove = self.query("ListItem")[index]
+        item_to_remove = self.query_children(ListItem)[index]
         normalized_index = index if index >= 0 else index + len(self)
 
         async def do_pop() -> None:
@@ -324,7 +342,7 @@ class ListView(ListNavigation, VerticalScroll, can_focus=True, can_focus_childre
         Returns:
             An awaitable object that waits for the direct children to be removed.
         """
-        items = self.query("ListItem")
+        items = self.query_children(ListItem)
         items_to_remove = [items[index] for index in indices]
         normalized_indices = set(
             index if index >= 0 else index + len(self) for index in indices

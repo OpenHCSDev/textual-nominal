@@ -1,5 +1,53 @@
 """Click hints keep their keys on the original exposed target cells."""
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from enum import IntEnum
 
@@ -61,7 +109,7 @@ class HintHost:
 class HintOverlay(Widget):
     """Hint paint never intercepts the original control's pointer hit."""
 
-    DEFAULT_CSS = "HintOverlay { text-style: bold reverse; }"
+    material = Material(emphasis=BOLD_STYLE + REVERSE_STYLE)
     hit_test_transparent = True
     ALLOW_SELECT = False
 
@@ -69,15 +117,9 @@ class HintOverlay(Widget):
 class HintLabel(HintOverlay):
     """The selected caption at the native click cell; its assigned key stays fixed."""
 
-    DEFAULT_CSS = """
-    HintLabel {
-        position: absolute;
-        overlay: screen;
-        layer: _tooltips;
-        width: auto;
-        height: 1;
-    }
-    """
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
+    hull_overlay = 'screen'
 
     def __init__(self, session, text: str, target: Activation):
         super().__init__()
@@ -98,16 +140,9 @@ class HintLabel(HintOverlay):
 class HintSession(HintKeyAssignment, HintOverlay, FrameOverlay, can_focus=True):
     """Own stable keys, current-frame positions, input, focus and retirement."""
 
-    DEFAULT_CSS = """
-    HintSession {
-        position: absolute;
-        overlay: screen;
-        layer: _tooltips;
-        width: 0;
-        height: 0;
-        scrollbar-size-horizontal: 0;
-    }
-    """
+    hull_width = Scalar.from_number(0)
+    hull_height = Scalar.from_number(0)
+    hull_overlay = 'screen'
     @classmethod
     def for_scene(cls, screen, scene: ActivationScene, click: HintClick):
         targets = sorted(scene.targets.values(), key=lambda target: (

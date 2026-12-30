@@ -380,7 +380,7 @@ class SelectState(NamedTuple):
         ), "Unavailable until there is an end point to the selection"
 
         from textual import errors
-        from textual.dom import DOMNode, NoScreen
+        from textual.engine.entity import Entity, NoScreen
         from textual.widget import Widget
 
         viewport_widgets = self._walk_viewport_widgets()
@@ -448,7 +448,7 @@ class SelectState(NamedTuple):
         selected: list[Widget] = []
 
         def visible_children(root: Widget, root_visible: bool = True) -> Iterable[Widget]:
-            if type(root).displayed_and_visible_children is not DOMNode.displayed_and_visible_children:
+            if type(root).displayed_and_visible_children is not Entity.displayed_and_visible_children:
                 return root.displayed_and_visible_children
             # Descendants yielded by this traversal were already checked for
             # visibility by their parent's child list. Don't walk their ancestry

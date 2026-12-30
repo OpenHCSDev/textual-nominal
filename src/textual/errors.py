@@ -2,8 +2,8 @@
 General exception classes.
 
 """
-
 from __future__ import annotations
+
 
 
 class TextualError(Exception):

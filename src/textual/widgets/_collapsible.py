@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._activation import PrimaryActivation
 
@@ -7,7 +55,7 @@ from textual.app import ComposeResult
 from textual.binding import MethodBinding
 from textual.containers import Container
 from textual.content import Content, ContentText
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.message import Message
 from textual.reactive import reactive
 from textual.widget import Widget
@@ -24,26 +72,12 @@ class CollapsibleTitle(PrimaryActivation, Static, can_focus=True):
     BINDING_GROUP_TITLE = "Collapsible"
 
     ALLOW_SELECT = False
-    DEFAULT_CSS = """
-    CollapsibleTitle {
-        width: auto;
-        height: auto;        
-        padding: 0 1;        
-        text-style: $block-cursor-blurred-text-style;
-        color: $block-cursor-blurred-foreground;
-        pointer: pointer;
-
-        &:hover {
-            background: $block-hover-background;
-            color: $foreground;
-        }
-        &:focus {
-            text-style: $block-cursor-text-style;
-            background: $block-cursor-background;
-            color: $block-cursor-foreground;
-        }
-    }
-    """
+    hull_width = AUTO
+    hull_height = AUTO
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_pointer = 'pointer'
+    material = Material(ink=ForegroundColour)
+    focus_material = Material(surface=BlockCursorBackgroundColour, ink=BlockCursorForegroundColour)
 
     """
     | Key(s) | Description |
@@ -116,28 +150,11 @@ class Collapsible(Widget):
     # equality must also not suppress changes to spans or action metadata.
     title: reactive[ContentText] = reactive("Toggle", init=False, always_update=True)
 
-    DEFAULT_CSS = """
-    Collapsible {
-        width: 1fr;
-        height: auto;
-        background: $surface;
-        border-top: hkey $background;
-        padding-bottom: 1;
-        padding-left: 1;
-
-        &:focus-within {
-            background-tint: $foreground 5%;
-        }
-
-        &.-collapsed > Contents {
-            display: none;   
-        }
-        &:ansi {
-            border-top: hkey ansi_blue;
-            background: $panel;
-        }
-    }
-    """
+    hull_width = FILL
+    hull_height = AUTO
+    hull_padding = Spacing(0, 0, 1, 0)
+    hull_padding = Spacing(0, 0, 0, 1)
+    material = Material(surface=SurfaceColour, border=BorderSpec(edge='hkey', colour=BackgroundColour, right_edge='', right_colour=TRANSPARENT, bottom_edge='', bottom_colour=TRANSPARENT, left_edge='', left_colour=TRANSPARENT))
 
     class Toggled(Message):
         """Parent class subclassed by `Collapsible` messages.
@@ -182,11 +199,9 @@ class Collapsible(Widget):
         widget class named `Contents` in the app.
         """
 
-        def apply_native_layout(self) -> None:
-            super().apply_native_layout()
-            self.styles.width = "100%"
-            self.styles.height = AUTO
-            self.styles.padding = (1, 0, 0, 3)
+        hull_width = Scalar.parse("100%")
+        hull_height = AUTO
+        hull_padding = Spacing(1, 0, 0, 3)
 
     def __init__(
         self,
@@ -197,7 +212,7 @@ class Collapsible(Widget):
         expanded_symbol: str = "▼",
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialize a Collapsible widget.
@@ -213,7 +228,7 @@ class Collapsible(Widget):
             classes: The CSS classes of the collapsible.
             disabled: Whether the collapsible is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._title = CollapsibleTitle(
             label=title,
             collapsed_symbol=collapsed_symbol,
@@ -239,11 +254,17 @@ class Collapsible(Widget):
         if self.is_mounted:
             self.call_after_refresh(self.scroll_visible)
 
+    def _sync_collapsed_contents(self, collapsed: bool) -> None:
+        try:
+            self.query_one(Collapsible.Contents).display = not collapsed
+        except Exception:
+            pass
+
     def _update_collapsed(self, collapsed: bool) -> None:
         """Update children to match collapsed state."""
         try:
             self._title.collapsed = collapsed
-            self.set_class(collapsed, "-collapsed")
+            self._sync_collapsed_contents(collapsed)
         except NoMatches:
             pass
 
