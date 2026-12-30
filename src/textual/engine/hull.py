@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
-from metaclass_registry import OwnDeclarations
+from metaclass_registry.own_declarations import OwnDeclarations
 from textual.box_model import DEFAULT_LAYER, Bordered, BoxGeometry, Dimension
 from textual.color import TRANSPARENT, Color
 from textual.engine.scalars import (
