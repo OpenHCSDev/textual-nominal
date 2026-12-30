@@ -75,6 +75,7 @@ from ui_theme.scheme import (
 from textual._paint_state import PaintLayer
 from textual._styles_cache import FramePaint
 from textual.color import TRANSPARENT, Color
+from textual.engine.hull import SpatialHull
 from textual.engine.scalars import AlignHorizontal, Edges, EdgeType, EMPTY_EDGES
 from textual.geometry import NULL_SPACING, Spacing
 
@@ -696,7 +697,7 @@ class CompiledShaderDeck:
         return mat
 
 
-class Materialized(OwnDeclarations):
+class Materialized(SpatialHull):
     """C3 base composing surface materials and sub-surface part shaders down the MRO."""
 
     material: ClassVar[Material] = EMPTY_MATERIAL

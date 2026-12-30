@@ -118,7 +118,7 @@ def check_identifiers(description: str, *names: str) -> None:
 
 
 @rich.repr.auto
-class Entity(Materialized, SpatialHull, PaintNode, MessagePump, OwnDeclarations, Descendants):
+class Entity(Materialized, PaintNode, MessagePump, OwnDeclarations, Descendants):
     """Authoritative scene-graph actor and C3 capability root."""
 
     _name: str | None = None

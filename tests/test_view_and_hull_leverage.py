@@ -207,3 +207,27 @@ def test_all_hull_and_material_traits_compose_via_c3_with_containers_widgets_and
         for trait in traits:
             sub = type(f"_{trait.__name__}_{base.__name__}", (trait, base), {})
             assert issubclass(sub, base) and issubclass(sub, trait)
+
+
+def test_composite_hull_and_material_mixins_compose_in_both_orders_with_entities() -> None:
+    from textual.engine import AutoHeight, Borderless, MutedInk, Unpadded
+    from textual.widgets import Collapsible, OptionList, Static
+
+    class HullThenMaterial(AutoHeight, MutedInk):
+        pass
+
+    class MaterialThenHull(Borderless, Unpadded):
+        pass
+
+    class CombinedOnCollapsible(HullThenMaterial, MaterialThenHull, Collapsible):
+        pass
+
+    class ReversedOnOptionList(MaterialThenHull, HullThenMaterial, OptionList):
+        pass
+
+    class CombinedOnStatic(HullThenMaterial, MaterialThenHull, Static):
+        pass
+
+    assert issubclass(CombinedOnCollapsible, Collapsible)
+    assert issubclass(ReversedOnOptionList, OptionList)
+    assert issubclass(CombinedOnStatic, Static)

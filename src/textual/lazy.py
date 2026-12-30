@@ -6,7 +6,8 @@ from textual.engine.hull import StartsHidden
 from textual.widget import Widget
 
 
-class Lazy(StartsHidden, Widget):
+class Lazy(Widget):
+    starts_displayed = False
     """Mounts its target surface after the initial frame presentation."""
 
     def __init__(self, widget: Widget) -> None:
@@ -28,7 +29,8 @@ class Lazy(StartsHidden, Widget):
         self.call_after_refresh(mount_target)
 
 
-class Reveal(StartsHidden, Widget):
+class Reveal(Widget):
+    starts_displayed = False
     """Mounts child surfaces incrementally across consecutive ticks."""
 
     def __init__(self, widget: Widget) -> None:
