@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
+from metaclass_registry import OwnDeclarations
 from textual.box_model import DEFAULT_LAYER, Bordered, BoxGeometry, Dimension
 from textual.color import TRANSPARENT, Color
 from textual.engine.scalars import (
@@ -522,7 +523,7 @@ class BoundHullProxy(BoxGeometry, TextFormat):
 _EMPTY_HULL_OVERRIDE = HullOverride()
 
 
-class SpatialHull(Bordered, TextFormat):
+class SpatialHull(Bordered, TextFormat, OwnDeclarations):
     """C3 spatial hull archetype inherited by every entity in the scene graph.
 
     Exposes layout geometry exclusively through `entity.geometry` / `entity.text_format`
