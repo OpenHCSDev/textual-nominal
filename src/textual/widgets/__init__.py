@@ -19,7 +19,6 @@ if typing.TYPE_CHECKING:
     from textual.widgets._directory_tree import DirectoryTree
     from textual.widgets._footer import Footer
     from textual.widgets._header import Header
-    from textual.widgets._help_panel import HelpPanel
     from textual.widgets._input import Input
     from textual.widgets._key_panel import KeyPanel
     from textual.widgets._label import Label
@@ -31,7 +30,6 @@ if typing.TYPE_CHECKING:
     from textual.widgets._markdown import Markdown, MarkdownViewer
     from textual.widgets._masked_input import MaskedInput
     from textual.widgets._option_list import OptionList
-    from textual.widgets._placeholder import Placeholder
     from textual.widgets._pretty import Pretty
     from textual.widgets._progress_bar import ProgressBar
     from textual.widgets._radio_button import RadioButton
@@ -49,7 +47,6 @@ if typing.TYPE_CHECKING:
     from textual.widgets._prepared_text_area import PreparedTextArea
     from textual.widgets._tooltip import Tooltip
     from textual.widgets._tree import Tree
-    from textual.widgets._welcome import Welcome
 
 __all__ = [
     "Button",
@@ -61,7 +58,6 @@ __all__ = [
     "DirectoryTree",
     "Footer",
     "Header",
-    "HelpPanel",
     "Input",
     "KeyPanel",
     "Label",
@@ -74,7 +70,6 @@ __all__ = [
     "MarkdownViewer",
     "MaskedInput",
     "OptionList",
-    "Placeholder",
     "Pretty",
     "ProgressBar",
     "RadioButton",
@@ -94,10 +89,13 @@ __all__ = [
     "PreparedTextArea",
     "Tooltip",
     "Tree",
-    "Welcome",
 ]
 
 _WIDGETS_LAZY_LOADING_CACHE: dict[str, type[Widget]] = {}
+_WIDGET_MODULES: dict[str, str] = {
+    "MarkdownViewer": "._markdown",
+    "TabPane": "._tabbed_content",
+}
 
 
 # Let's decrease startup time by lazy loading our Widgets:
@@ -110,7 +108,7 @@ def __getattr__(widget_class: str) -> type[Widget]:
     if widget_class not in __all__:
         raise AttributeError(f"Package 'textual.widgets' has no class '{widget_class}'")
 
-    widget_module_path = f"._{camel_to_snake(widget_class)}"
+    widget_module_path = _WIDGET_MODULES.get(widget_class) or f"._{camel_to_snake(widget_class)}"
     module = import_module(widget_module_path, package="textual.widgets")
     class_ = getattr(module, widget_class)
 

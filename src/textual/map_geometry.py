@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from textual.geometry import Region, Size, Spacing
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.widget import Widget
 
 
@@ -31,7 +31,7 @@ class MapGeometry(NamedTuple):
     """The [region][textual.geometry.Region] relative to the container (but not necessarily visible)."""
     dock_gutter: Spacing
     """Space from the container reserved by docked widgets."""
-    ancestors: tuple[DOMNode, ...]
+    ancestors: tuple[Entity, ...]
     """Acquired native owner ancestry, nearest first, independent of later DOM writes."""
     gutter: Spacing
     """The actual content inset acquired with this placement, not current styles."""
@@ -54,7 +54,7 @@ class MapGeometry(NamedTuple):
                    fixed)
 
     def with_ancestors(self, widget: Widget, root: Widget,
-                       ancestors: tuple[DOMNode, ...]) -> MapGeometry:
+                       ancestors: tuple[Entity, ...]) -> MapGeometry:
         """Rebind only the outside of an original subtree placement.
 
         Borrowed descendants retain their acquired internal parent path. The

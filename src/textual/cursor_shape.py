@@ -5,8 +5,8 @@ hidden at its default shape) or hands the cursor to the terminal, which draws
 the shape named by its DECSCUSR code at the position the app already places
 the terminal cursor (see `App.cursor_position`).
 """
-
 from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass

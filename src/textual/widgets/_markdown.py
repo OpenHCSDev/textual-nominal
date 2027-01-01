@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 import asyncio
 import re
@@ -22,8 +70,8 @@ from textual.app import App, ComposeResult
 from textual.await_complete import AwaitComplete
 from textual.containers import GridContainer, Horizontal, Vertical, VerticalContainer, VerticalScroll
 from textual.content import Content, Span
-from textual.css.query import NoMatches
-from textual.dom import DOMNode
+from textual.engine.query import NoMatches
+from textual.engine.entity import Entity
 from textual.events import Mount
 from textual.highlight import highlight
 from textual.layout import Layout
@@ -216,7 +264,7 @@ class Navigator:
         return False
 
 
-class OpensMarkdownLinks(DOMNode):
+class OpensMarkdownLinks(Entity):
     """A widget that draws Markdown links: a click on one opens its href here, once."""
 
     def open_link(self, href: str) -> None:
@@ -233,18 +281,20 @@ class MarkdownLink(StyleAction):
 
     href: str
 
-    async def run(self, app: App, namespace: DOMNode) -> bool:
+    async def run(self, app: App, namespace: Entity) -> bool:
         cast(OpensMarkdownLinks, namespace).open_link(self.href)
         return True
 
-    async def secondary(self, app: App, namespace: DOMNode, event: object) -> bool:
+    async def secondary(self, app: App, namespace: Entity, event: object) -> bool:
         return await cast(OpensMarkdownLinks, namespace).link_menu(self.href, event)
 
 
 class MarkdownBlock(OpensMarkdownLinks, Static):
     """The base class for a Markdown Element."""
 
-    COMPONENT_CLASSES = {"em", "strong", "s", "code_inline"}
+    hull_width = FILL
+    hull_height = AUTO
+    part_materials = {'code_inline': EMPTY_MATERIAL, 'em': EMPTY_MATERIAL, 's': EMPTY_MATERIAL, 'strong': EMPTY_MATERIAL}
     """
     These component classes target standard inline markdown styles.
     Changing these will potentially break the standard markdown formatting.
@@ -257,12 +307,6 @@ class MarkdownBlock(OpensMarkdownLinks, Static):
     | `strong` | Target text that is styled inline with strong. |
     """
 
-    DEFAULT_CSS = """
-    MarkdownBlock {
-        width: 1fr;
-        height: auto;
-    }
-    """
 
     def __init__(
         self,
@@ -285,7 +329,7 @@ class MarkdownBlock(OpensMarkdownLinks, Static):
         super().__init__(
             *args,
             name=token.type,
-            classes=f"level-{token.level}",
+            
             expand=True,
             **kwargs,
         )
@@ -421,13 +465,8 @@ class MarkdownHeader(MarkdownBlock):
 
     LEVEL = 0
 
-    DEFAULT_CSS = """
-    MarkdownHeader {
-        color: $text;
-        margin: 2 0 1 0;
-
-    }
-    """
+    hull_margin = Spacing(2, 0, 1, 0)
+    material = Material(ink=ForegroundColour)
 
 
 class MarkdownH1(MarkdownHeader):
@@ -435,14 +474,9 @@ class MarkdownH1(MarkdownHeader):
 
     LEVEL = 1
 
-    DEFAULT_CSS = """
-    MarkdownH1 {
-        content-align: center middle;
-        color: $markdown-h1-color;
-        background: $markdown-h1-background;
-        text-style: $markdown-h1-text-style;
-    }
-    """
+    hull_content_align_horizontal = 'center'
+    hull_content_align_vertical = 'middle'
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownH2(MarkdownHeader):
@@ -450,13 +484,7 @@ class MarkdownH2(MarkdownHeader):
 
     LEVEL = 2
 
-    DEFAULT_CSS = """
-    MarkdownH2 {
-        color: $markdown-h2-color;
-        background: $markdown-h2-background;
-        text-style: $markdown-h2-text-style;
-    }
-    """
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownH3(MarkdownHeader):
@@ -464,15 +492,9 @@ class MarkdownH3(MarkdownHeader):
 
     LEVEL = 3
 
-    DEFAULT_CSS = """
-    MarkdownH3 {
-        color: $markdown-h3-color;
-        background: $markdown-h3-background;
-        text-style: $markdown-h3-text-style;
-        margin: 1 0;
-        width: auto;
-    }
-    """
+    hull_width = AUTO
+    hull_margin = Spacing(1, 0, 1, 0)
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownH4(MarkdownHeader):
@@ -480,14 +502,8 @@ class MarkdownH4(MarkdownHeader):
 
     LEVEL = 4
 
-    DEFAULT_CSS = """
-    MarkdownH4 {
-        color: $markdown-h4-color;
-        background: $markdown-h4-background;
-        text-style: $markdown-h4-text-style;
-        margin: 1 0;
-    }
-    """
+    hull_margin = Spacing(1, 0, 1, 0)
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownH5(MarkdownHeader):
@@ -495,14 +511,8 @@ class MarkdownH5(MarkdownHeader):
 
     LEVEL = 5
 
-    DEFAULT_CSS = """
-    MarkdownH5 {
-        color: $markdown-h5-color;
-        background: $markdown-h5-background;
-        text-style: $markdown-h5-text-style;
-        margin: 1 0;
-    }
-    """
+    hull_margin = Spacing(1, 0, 1, 0)
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownH6(MarkdownHeader):
@@ -510,38 +520,22 @@ class MarkdownH6(MarkdownHeader):
 
     LEVEL = 6
 
-    DEFAULT_CSS = """
-    MarkdownH6 {
-        color: $markdown-h6-color;
-        background: $markdown-h6-background;
-        text-style: $markdown-h6-text-style;
-        margin: 1 0;
-    }
-    """
+    hull_margin = Spacing(1, 0, 1, 0)
+    material = Material(surface=PrimaryColour, ink=PrimaryColour)
 
 
 class MarkdownHorizontalRule(MarkdownBlock):
     """A horizontal rule."""
 
-    DEFAULT_CSS = """
-    MarkdownHorizontalRule {
-        border-bottom: solid $secondary;
-        height: 1;
-        padding-top: 1;
-        margin-bottom: 1;
-    }
-    """
+    hull_height = Scalar.from_number(1)
+    hull_padding = Spacing(1, 0, 0, 0)
+    hull_margin = Spacing(0, 0, 1, 0)
+    material = Material(border=BorderSpec(edge='', colour=TRANSPARENT, right_edge='', right_colour=TRANSPARENT, bottom_edge='solid', bottom_colour=SecondaryColour, left_edge='', left_colour=TRANSPARENT))
 
 
 class MarkdownParagraph(MarkdownBlock):
     """A paragraph Markdown block."""
 
-    SCOPED_CSS = False
-    DEFAULT_CSS = """
-    Markdown > MarkdownParagraph {
-         margin: 0 0 1 0;
-    }
-    """
 
     async def _update_from_block(self, block: MarkdownBlock):
         if isinstance(block, MarkdownParagraph):
@@ -554,56 +548,20 @@ class MarkdownParagraph(MarkdownBlock):
 class MarkdownBlockQuote(MarkdownBlock):
     """A block quote Markdown block."""
 
-    DEFAULT_CSS = """
-    MarkdownBlockQuote {
-        background: $boost;
-        border-left: outer $text-primary 50%;
-        margin: 1 0;
-        padding: 0 1;
-    }
-    MarkdownBlockQuote:light {
-        border-left: outer $text-secondary;
-    }
-    MarkdownBlockQuote > BlockQuote {
-        margin-left: 2;
-        margin-top: 1;
-    }
-    """
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_margin = Spacing(1, 0, 1, 0)
+    material = Material(surface=BoostColour, border=BorderSpec(edge='', colour=TRANSPARENT, right_edge='', right_colour=TRANSPARENT, bottom_edge='', bottom_colour=TRANSPARENT, left_edge='outer', left_colour=ForegroundColour))
 
 
 class MarkdownList(MarkdownBlock):
-    DEFAULT_CSS = """
-
-    MarkdownList {
-        width: 1fr;
-    }
-
-    MarkdownList MarkdownList {
-        margin: 0;
-        padding-top: 0;
-    }
-    """
+    hull_width = FILL
 
 
 class MarkdownBulletList(MarkdownList):
     """A Bullet list Markdown block."""
 
-    DEFAULT_CSS = """
-    MarkdownBulletList {
-        margin: 0 0 1 0;
-        padding: 0 0;
-    }
-
-    MarkdownBulletList Horizontal {
-        height: auto;
-        width: 1fr;
-    }
-
-    MarkdownBulletList Vertical {
-        height: auto;
-        width: 1fr;
-    }
-    """
+    hull_padding = Spacing(0, 0, 0, 0)
+    hull_margin = Spacing(0, 0, 1, 0)
 
     def compose(self) -> ComposeResult:
         for block in self._blocks:
@@ -617,22 +575,8 @@ class MarkdownBulletList(MarkdownList):
 class MarkdownOrderedList(MarkdownList):
     """An ordered list Markdown block."""
 
-    DEFAULT_CSS = """
-    MarkdownOrderedList {
-        margin: 0 0 1 0;
-        padding: 0 0;
-    }
-
-    MarkdownOrderedList Horizontal {
-        height: auto;
-        width: 1fr;
-    }
-
-    MarkdownOrderedList Vertical {
-        height: auto;
-        width: 1fr;
-    }
-    """
+    hull_padding = Spacing(0, 0, 0, 0)
+    hull_margin = Spacing(0, 0, 1, 0)
 
     def compose(self) -> ComposeResult:
         suffix = ". "
@@ -667,36 +611,10 @@ class MarkdownTableContent(OpensMarkdownLinks, GridContainer):
     """Renders a Markdown table."""
 
 
-    DEFAULT_CSS = """
-    MarkdownTableContent {
-        width: 1fr;
-        height: auto;
-        grid-columns: auto;
-        grid-rows: auto;
-        grid-gutter: 1 1;
+    hull_width = FILL
+    hull_height = AUTO
+    part_materials = {'markdown-table--header': Material(emphasis=BOLD_STYLE), 'markdown-table--lines': EMPTY_MATERIAL}
 
-        & > .cell {
-            margin: 0 0;
-            height: auto;
-            padding: 0 1;
-            text-overflow: ellipsis;
-        }
-        & > .header {
-            height: auto;
-            margin: 0 0;
-            padding: 0 1;
-            color: $primary;
-            text-overflow: ellipsis;
-            content-align: left bottom;
-        }
-        keyline: thin $foreground 20%;
-    }
-    MarkdownTableContent > .markdown-table--header {
-        text-style: bold;
-    }
-    """
-
-    COMPONENT_CLASSES = {"markdown-table--header", "markdown-table--lines"}
 
     def __init__(self, headers: list[Content], rows: list[list[Content]]):
         self.headers = headers.copy()
@@ -716,14 +634,14 @@ class MarkdownTableContent(OpensMarkdownLinks, GridContainer):
 
     def compose(self) -> ComposeResult:
         for header in self.headers:
-            yield MarkdownTableCellContents(header, classes="header").with_tooltip(
+            yield MarkdownTableCellContents(header).with_tooltip(
                 header
             )
         for row_index, row in enumerate(self.rows, 1):
             for cell_index, cell in enumerate(row, 1):
                 yield MarkdownTableCellContents(
                     cell,
-                    classes=f"row{row_index} cell",
+                    
                     name=f"cell{row_index}.{cell_index}",
                 ).with_tooltip(cell.plain)
             self.last_row = row_index
@@ -740,15 +658,15 @@ class MarkdownTableContent(OpensMarkdownLinks, GridContainer):
             child.update(updated_cell, layout=False)
 
     async def _update_rows(self, updated_rows: list[list[Content]]) -> None:
-        self.styles.grid_size_columns = len(self.headers)
-        await self.query_children(f".cell.row{self.last_row}").remove()
+        self.hull.set_grid_columns(len(self.headers))
+        await self.query_children().where(lambda w: getattr(w, "_table_row", -1) == self.last_row).remove()
         new_cells: list[Static] = []
         for row_index, row in enumerate(updated_rows, self.last_row):
             for cell in row:
                 new_cells.append(
                     Static(
                         cell,
-                        classes=f"row{row_index} cell",
+                        
                     ).with_tooltip(cell)
                 )
                 await asyncio.sleep(0)
@@ -757,21 +675,14 @@ class MarkdownTableContent(OpensMarkdownLinks, GridContainer):
 
     @on(Mount)
     def on_mount(self) -> None:
-        self.styles.grid_size_columns = len(self.headers)
+        self.hull.set_grid_columns(len(self.headers))
 
 
 class MarkdownTable(MarkdownBlock):
     """A Table markdown Block."""
 
-    DEFAULT_CSS = """
-    MarkdownTable {
-        width: 1fr;
-        margin-bottom: 1;
-        &:light {
-            background: white 30%;
-        }
-    }
-    """
+    hull_width = FILL
+    hull_margin = Spacing(0, 0, 1, 0)
 
     def __init__(self, markdown: Markdown, token: Token, *args, **kwargs) -> None:
         super().__init__(markdown, token, *args, **kwargs)
@@ -855,15 +766,8 @@ class MarkdownTD(MarkdownBlock):
 class MarkdownBullet(Widget):
     """A bullet widget."""
 
-    DEFAULT_CSS = """
-    MarkdownBullet {
-        width: auto;
-        color: $text-primary;
-        &:light {
-            color: $text-secondary;
-        }
-    }
-    """
+    hull_width = AUTO
+    material = Material(ink=ForegroundColour)
 
     symbol = reactive("\u25cf")
     """The symbol for the bullet."""
@@ -880,17 +784,8 @@ class MarkdownListItem(MarkdownBlock):
 
     DEFAULT_LAYOUT = HorizontalLayout
 
-    DEFAULT_CSS = """
-    MarkdownListItem {
-        margin-right: 1;
-        height: auto;
-    }
-
-    MarkdownListItem > Vertical {
-        width: 1fr;
-        height: auto;
-    }
-    """
+    hull_height = AUTO
+    hull_margin = Spacing(0, 1, 0, 0)
 
     def __init__(self, markdown: Markdown, token: Token, bullet: str) -> None:
         self.bullet = bullet
@@ -908,34 +803,13 @@ class MarkdownUnorderedListItem(MarkdownListItem):
 class MarkdownFence(MarkdownBlock):
     """A fence Markdown block."""
 
-    DEFAULT_CSS = """
-    MarkdownFence {
-        padding: 0;
-        margin: 1 0;
-        overflow: scroll hidden;
-        scrollbar-size-horizontal: 0;
-        scrollbar-size-vertical: 0;
-        width: 1fr;
-        height: auto;
-        color: rgb(210,210,210);
-        background: black 10%;
-        &:light {
-            background: white 30%;
-        }
-        & > Label {
-            padding: 1 2;
-        }
-    }
-    MarkdownFence:ansi {
-        background: transparent;
-
-        margin: 0;
-        & > Label {
-            padding: 1 0;
-        }
-        
-    }
-    """
+    hull_width = FILL
+    hull_height = AUTO
+    hull_padding = Spacing(0, 0, 0, 0)
+    hull_margin = Spacing(1, 0, 1, 0)
+    hull_overflow_x = 'scroll'
+    hull_overflow_y = 'hidden'
+    material = Material(surface=Color.parse('black'), surface_alpha=0.1)
 
     def __init__(self, markdown: Markdown, token: Token, code: str) -> None:
         super().__init__(markdown, token)
@@ -958,7 +832,7 @@ class MarkdownFence(MarkdownBlock):
             self.code,
             self.lexer,
             self.app.native_ansi_color,
-            self.app.current_theme.dark,
+            self.active_colour_scheme().dark,
         )
         highlighter = self.highlight
         native = (
@@ -1009,7 +883,7 @@ class MarkdownFence(MarkdownBlock):
     def set_content(self, content: Content) -> None:
         self._content = content
         with suppress(NoMatches):
-            label = self.query_one("#code-content", Label)
+            label = self.get_widget_by_id("code-content", Label)
             if label.content is not content:
                 layout = not (
                     isinstance(label.content, Content)
@@ -1026,40 +900,10 @@ NUMERALS = " ⅠⅡⅢⅣⅤⅥ"
 
 class Markdown(VerticalContainer):
 
-    DEFAULT_CSS = """
-    Markdown {
-        height: auto;
-        padding: 0 2 0 2;
-        color: $foreground;
-        overflow-y: hidden;
-
-        &:ansi {
-            MarkdownBlock > .code_inline {
-                background: ansi_default !important;
-            }
-        }
-        
-        MarkdownBlock {
-            &:dark > .code_inline {
-                background: $warning 10%;
-                color: $text-warning 95%;
-            }
-            &:light > .code_inline {
-                background: $error 5%;
-                color: $text-error 95%;
-            }           
-            & > .em {
-                text-style: italic;
-            }
-            & > .strong {
-                text-style: bold;
-            }
-            & > .s {
-                text-style: strike;
-            }
-        }
-    }
-    """
+    hull_height = AUTO
+    hull_padding = Spacing(0, 2, 0, 2)
+    hull_overflow_y = 'hidden'
+    material = Material(ink=ForegroundColour)
 
     BULLETS = ["• ", "▪ ", "‣ ", "⭑ ", "◦ "]
     """Unicode bullets used for unordered lists."""
@@ -1095,7 +939,7 @@ class Markdown(VerticalContainer):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         parser_factory: Callable[[], MarkdownIt] | None = None,
         open_links: bool = True,
     ):
@@ -1109,7 +953,7 @@ class Markdown(VerticalContainer):
             parser_factory: A factory function to return a configured MarkdownIt instance. If `None`, a "gfm-like" parser is used.
             open_links: Open links automatically. If you set this to `False`, you can handle the [`LinkClicked`][textual.widgets.markdown.Markdown.LinkClicked] events.
         """
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
         self._initial_markdown: str | None = markdown
         self._markdown = ""
         self._parser_factory = parser_factory
@@ -1321,7 +1165,7 @@ class Markdown(VerticalContainer):
         unique = TrackedSlugs()
         for _, title, header_id in self._table_of_contents:
             if unique.slug(title) == anchor:
-                self.query_one(f"#{header_id}").scroll_visible(top=True)
+                self.get_widget_by_id(header_id).scroll_visible(top=True)
                 return True
         return False
 
@@ -1457,7 +1301,7 @@ class Markdown(VerticalContainer):
 
     async def _replace_blocks(self, blocks: AsyncIterator[MarkdownBlock]) -> None:
         """Commit original completed roots through the one native mount owner."""
-        previous = self.query("MarkdownBlock")
+        previous = self.query(MarkdownBlock)
         removed = False
         async for block in blocks:
             if removed:
@@ -1591,22 +1435,9 @@ class Markdown(VerticalContainer):
 class MarkdownTableOfContents(Widget, can_focus_children=True):
     """Displays a table of contents for a markdown document."""
 
-    DEFAULT_CSS = """
-    MarkdownTableOfContents {
-        width: auto;
-        height: 1fr;
-        background: $panel;
-        &:focus-within {
-            background-tint: $foreground 5%;
-        }
-    }
-    MarkdownTableOfContents > Tree {
-        padding: 1;
-        width: auto;
-        height: 1fr;
-        background: $panel;
-    }
-    """
+    hull_width = AUTO
+    hull_height = Scalar.parse('1fr', Unit.HEIGHT)
+    material = Material(surface=PanelColour)
 
     table_of_contents = reactive[Optional[TableOfContentsType]](None, init=False)
     """Underlying data to populate the table of contents widget."""
@@ -1616,7 +1447,7 @@ class MarkdownTableOfContents(Widget, can_focus_children=True):
         markdown: Markdown,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialize a table of contents.
@@ -1630,7 +1461,7 @@ class MarkdownTableOfContents(Widget, can_focus_children=True):
         """
         self.markdown: Markdown = markdown
         """The Markdown document associated with this table of contents."""
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
     def compose(self) -> ComposeResult:
         tree: Tree = Tree("TOC")
@@ -1678,23 +1509,9 @@ class MarkdownTableOfContents(Widget, can_focus_children=True):
 class MarkdownViewer(VerticalScroll, can_focus=False, can_focus_children=True):
     """A Markdown viewer widget."""
 
-    SCOPED_CSS = False
+    hull_height = Scalar.parse('1fr', Unit.HEIGHT)
+    material = Material(surface=SurfaceColour)
 
-    DEFAULT_CSS = """
-    MarkdownViewer {
-        height: 1fr;
-        scrollbar-gutter: stable;
-        background: $surface;
-        & > MarkdownTableOfContents {
-            display: none;
-            dock:left;
-        }
-    }
-
-    MarkdownViewer.-show-table-of-contents > MarkdownTableOfContents {
-        display: block;
-    }
-    """
 
     show_table_of_contents = reactive(True)
     """Show the table of contents?"""
@@ -1712,7 +1529,7 @@ class MarkdownViewer(VerticalScroll, can_focus=False, can_focus_children=True):
         show_table_of_contents: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         parser_factory: Callable[[], MarkdownIt] | None = None,
         open_links: bool = True,
     ):
@@ -1727,7 +1544,7 @@ class MarkdownViewer(VerticalScroll, can_focus=False, can_focus_children=True):
             parser_factory: A factory function to return a configured MarkdownIt instance. If `None`, a "gfm-like" parser is used.
             open_links: Open links automatically. If you set this to `False`, you can handle the [`LinkClicked`][textual.widgets.markdown.Markdown.LinkClicked] events.
         """
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
         self.show_table_of_contents = show_table_of_contents
         self._markdown = markdown
         self._parser_factory = parser_factory
@@ -1776,7 +1593,7 @@ class MarkdownViewer(VerticalScroll, can_focus=False, can_focus_children=True):
         await self.go(message.href)
 
     def watch_show_table_of_contents(self, show_table_of_contents: bool) -> None:
-        self.set_class(show_table_of_contents, "-show-table-of-contents")
+        None
 
     def compose(self) -> ComposeResult:
         markdown = Markdown(
@@ -1799,7 +1616,6 @@ class MarkdownViewer(VerticalScroll, can_focus=False, can_focus_children=True):
     def _on_markdown_table_of_contents_selected(
         self, message: Markdown.TableOfContentsSelected
     ) -> None:
-        block_selector = f"#{message.block_id}"
-        block = self.query_one(block_selector, MarkdownBlock)
+        block = self.get_widget_by_id(message.block_id, expect_type=MarkdownBlock)
         self.scroll_to_widget(block, top=True)
         message.stop()

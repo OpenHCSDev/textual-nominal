@@ -2,8 +2,8 @@
 
 The base class for all messages (including events).
 """
-
 from __future__ import annotations
+
 
 from typing import TYPE_CHECKING, ClassVar
 
@@ -16,7 +16,7 @@ from textual._context import active_message_pump
 if TYPE_CHECKING:
     from asyncio import Future, Task
     from textual._on import DispatchScope
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.driver import Driver
     from textual.message_pump import MessagePump
     from textual.widget import Widget
@@ -84,7 +84,7 @@ class Message:
             cls.no_dispatch = no_dispatch
 
     @property
-    def control(self) -> DOMNode | None:
+    def control(self) -> Entity | None:
         """The widget associated with this message, or None by default."""
         return None
 

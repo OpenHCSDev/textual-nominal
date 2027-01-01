@@ -1,4 +1,53 @@
 from __future__ import annotations
+from textual.engine.clock import FrameTick, KinematicTrack, SNAP_OUT_CURVE
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._activation import PrimaryActivation
 
@@ -35,9 +84,12 @@ class Switch(PrimaryActivation, Widget, can_focus=True):
     | enter,space | Toggle the switch state. |
     """
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "switch--slider",
-    }
+    hull_width = AUTO
+    hull_height = AUTO
+    hull_pointer = 'pointer'
+    material = Material(surface=SurfaceColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'switch--slider': Material(surface=PanelColour, ink=SuccessColour)}
     """
     | Class | Description |
     | :- | :- |
@@ -46,74 +98,20 @@ class Switch(PrimaryActivation, Widget, can_focus=True):
 
     ALLOW_SELECT = False
 
-    DEFAULT_CSS = """
-    Switch {
-        border: tall $border-blurred;
-        background: $surface;
-        height: auto;
-        width: auto;
-        pointer: pointer;
-        
-        &:ansi {
-            & .switch--slider {
-                color: ansi_red;
-            }
-            &:hover {
-                & > .switch--slider {
-                    color: ansi_bright_red;
-                }
-                &.-on > .switch--slider {
-                    color: ansi_bright_green;
-                }
-            }
-        }
-
-        padding: 0 2;
-        &.-on .switch--slider {
-            color: $success;
-        }
-        & .switch--slider {
-            color: $panel;
-            background: $panel-darken-2;
-        }
-        &:hover {
-            & > .switch--slider {
-                color: $panel-lighten-1
-            }
-            &.-on > .switch--slider {
-                color: $success-lighten-1;
-            }
-        }
-        &:focus {
-            border: tall $border;
-            background-tint: $foreground 5%;
-        }
-
-        &:light {
-            &.-on .switch--slider {
-                color: $success;
-            }
-            & .switch--slider {
-                color: $primary 15%;
-                background: $panel-darken-2;
-            }
-            &:hover {
-                & > .switch--slider {
-                    color: $primary 25%;
-                }
-                &.-on > .switch--slider {
-                    color: $success-lighten-1;
-                }
-            }
-        }
-    }
-
-    """
 
     value: reactive[bool] = reactive(False, init=False)
     """The value of the switch; `True` for on and `False` for off."""
 
     _slider_position = reactive(0.0)
+    _slider_track: KinematicTrack | None = None
+
+    def step_tick(self, tick: FrameTick) -> bool:
+        still_scrolling = super().step_tick(tick)
+        if self._slider_track is not None:
+            self._slider_position = self._slider_track.sample(tick.mono_ns)
+            if self._slider_track.is_active(tick.mono_ns):
+                return True
+        return still_scrolling
     """The position of the slider."""
 
     class Changed(Message):
@@ -144,7 +142,7 @@ class Switch(PrimaryActivation, Widget, can_focus=True):
         animate: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
     ):
@@ -159,7 +157,7 @@ class Switch(PrimaryActivation, Widget, can_focus=True):
             disabled: Whether the switch is disabled or not.
             tooltip: Optional tooltip.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         if value:
             self._slider_position = 1.0
             self.set_reactive(Switch.value, value)
@@ -169,19 +167,25 @@ class Switch(PrimaryActivation, Widget, can_focus=True):
 
     def watch_value(self, value: bool) -> None:
         target_slider_position = 1.0 if value else 0.0
-        if self._should_animate:
-            self.animate(
-                "_slider_position",
+        if self._should_animate and self.is_attached and self.app.animation_level != "none":
+            if self._slider_track is None:
+                self._slider_track = KinematicTrack(
+                    origin=self._slider_position,
+                    target=self._slider_position,
+                )
+            self._slider_track.retarget(
                 target_slider_position,
-                duration=0.3,
-                level="basic",
+                self.app.tick_clock.now_ns,
+                0.3,
+                SNAP_OUT_CURVE,
             )
+            self.app.tick_clock.enroll(self)
         else:
             self._slider_position = target_slider_position
         self.post_message(self.Changed(self, self.value))
 
     def watch__slider_position(self, slider_position: float) -> None:
-        self.set_class(slider_position == 1, "-on")
+        self.refresh_paint()
 
     def render(self) -> RenderResult:
         style = self.get_component_rich_style("switch--slider")

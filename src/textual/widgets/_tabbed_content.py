@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from asyncio import gather
 from dataclasses import dataclass
@@ -12,7 +60,7 @@ from textual import events
 from textual.app import ComposeResult
 from textual.await_complete import AwaitComplete
 from textual.content import ContentText, ContentType
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.message import Message
 from textual.reactive import reactive
 from textual.widget import Widget
@@ -104,7 +152,7 @@ class ContentTabs(Tabs):
         Returns:
             The tab associated with that ID.
         """
-        return self.query_one(f"#{ContentTab.add_prefix(tab_id)}", ContentTab)
+        return self.get_widget_by_id(ContentTab.add_prefix(tab_id), ContentTab)
 
     def disable(self, tab_id: str) -> Tab:
         """Disable the indicated tab.
@@ -169,11 +217,7 @@ class TabPane(Widget):
     This widget is intended to be used with [TabbedContent][textual.widgets.TabbedContent].
     """
 
-    DEFAULT_CSS = """
-    TabPane {
-        height: auto;
-    }
-    """
+    hull_height = AUTO
 
     @dataclass
     class TabPaneMessage(Message):
@@ -209,7 +253,7 @@ class TabPane(Widget):
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ):
         """Initialize a TabPane.
@@ -224,7 +268,7 @@ class TabPane(Widget):
         """
         self._title = self.render_str(title)
         super().__init__(
-            *children, name=name, id=id, classes=classes, disabled=disabled
+            *children, name=name, id=id, disabled=disabled
         )
 
     def _watch_disabled(self, disabled: bool) -> None:
@@ -241,14 +285,7 @@ class TabbedContent(Widget):
     """A container with associated tabs to toggle content visibility."""
 
     ALLOW_MAXIMIZE = True
-    DEFAULT_CSS = """
-    TabbedContent {
-        height: auto;
-        &> ContentTabs {
-            dock: top;
-        }
-    }
-    """
+    hull_height = AUTO
 
     active: reactive[str] = reactive("", init=False)
     """The ID of the active tab, or empty string if none are active."""
@@ -320,7 +357,7 @@ class TabbedContent(Widget):
         initial: str = "",
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ):
         """Initialize a TabbedContent widgets.
@@ -337,7 +374,7 @@ class TabbedContent(Widget):
         self._tab_content: list[Widget] = []
         self._initial = initial
         self._tab_counter = 0
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
     @property
     def active_pane(self) -> TabPane | None:

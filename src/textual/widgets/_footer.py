@@ -1,4 +1,53 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    SurfacePart as Component,
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from dataclasses import dataclass
 from itertools import groupby
@@ -12,7 +61,6 @@ from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import HorizontalContainer, HorizontalGroup, ScrollableContainer
-from textual.css.native import Component
 from textual.reactive import reactive
 from textual.widget import Widget
 from textual.widgets import Label
@@ -74,25 +122,25 @@ class FooterProjection:
     columns: int
 
 
+class FooterKeyRow(HorizontalGroup):
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
+
+
 @rich.repr.auto
 class KeyGroup(HorizontalGroup):
-    DEFAULT_CSS = """
-    KeyGroup {
-        width: auto;
-        height: 1;
-    }
-    """
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
 
     def __init__(self, part: FooterBindingGroup, *keys: FooterKey) -> None:
-        key_group = HorizontalGroup(*keys, classes="binding-group")
-        key_group.set_class(part.compact, "-compact", update=False)
+        key_group = FooterKeyRow(*keys)
         label = FooterLabel(part.description)
         label.display = bool(part.description)
         super().__init__(key_group, label)
 
     def update_projection(self, part: FooterBindingGroup) -> HorizontalGroup:
-        keys = self.query_one(".binding-group", HorizontalGroup)
-        keys.set_class(part.compact, "-compact")
+        keys = self.query_one(FooterKeyRow)
+        self.refresh_paint()
         label = self.query_one(FooterLabel)
         if label.content != part.description:
             label.update(part.description)
@@ -110,38 +158,15 @@ class FooterKeyComponent(Component, prefix="footer-key"):
 @rich.repr.auto
 class FooterKey(Widget):
     ALLOW_SELECT = False
-    COMPONENT_CLASSES = {part.css_name for part in FooterKeyComponent}
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
+    hull_line_wrap = 'nowrap'
+    material = Material(surface=PrimaryColour)
+    hover_material = Material(surface=BlockHoverBackgroundColour, ink=FooterKeyForegroundColour)
+    _is_command_palette: bool = False
+    _is_grouped: bool = False
+    part_materials = {'footer-key--description': Material(surface=PrimaryColour, ink=FooterDescriptionForegroundColour, padding=Spacing(0, 1, 0, 0)), 'footer-key--key': Material(surface=PrimaryColour, ink=FooterKeyForegroundColour, emphasis=BOLD_STYLE, padding=Spacing(0, 1, 0, 1))}
 
-    DEFAULT_CSS = """
-    FooterKey {
-        width: auto;
-        height: 1;
-        text-wrap: nowrap;
-        background: $footer-item-background;
-        .footer-key--key {
-            color: $footer-key-foreground;
-            background: $footer-key-background;
-            text-style: bold;
-            padding: 0 1;
-        }
-
-        .footer-key--description {
-            padding: 0 1 0 0;
-            color: $footer-description-foreground;
-            background: $footer-description-background;
-        }
-
-        &:hover {
-            pointer: pointer;
-            color: $footer-key-foreground;
-            background: $block-hover-background;            
-        }
-
-        &.-disabled {
-            text-style: dim;
-        }
-    }
-    """
 
     def __init__(
         self,
@@ -151,16 +176,14 @@ class FooterKey(Widget):
         action: str,
         disabled: bool = False,
         tooltip: str = "",
-        classes="",
+        
     ) -> None:
         self.key = key
         self.key_display = key_display
         self.description = description
         self.action = action
         self._disabled = disabled
-        if disabled:
-            classes += " -disabled"
-        super().__init__(classes=classes)
+        super().__init__()
         self.set_reactive(Widget.shrink, False)
         if tooltip:
             self.tooltip = tooltip
@@ -206,79 +229,22 @@ class FooterLabel(Label):
     """Text displayed in the footer (used by binding groups)."""
 
 
+class FooterModeLabel(FooterLabel):
+    pass
+
+
 @rich.repr.auto
 class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focus_children=False):
     ALLOW_SELECT = False
-    DEFAULT_CSS = """
-    Footer {
-        color: $footer-foreground;
-        background: $footer-background;
-        dock: bottom;
-        height: 1;
-        scrollbar-size: 0 0;
-        /* Compact is the footer's: one class change restyles its keys. */
-        &.-compact {
-            FooterKey {
-                .footer-key--key {
-                    padding: 0;
-                }
-                .footer-key--description {
-                    padding: 0 0 0 1;
-                }
-            }
-            FooterLabel {
-                margin: 0;
-            }
-            FooterKey {
-                margin-right: 1;
-            }
-            FooterKey.-grouped {
-                margin: 0 1;            
-            }
-            FooterKey.-command-palette  {
-                padding-right: 0;
-            }
-        }
-        FooterKey.-command-palette  {
-            dock: right;
-            padding-right: 1;
-            border-left: vkey $foreground 20%;
-            .footer-key--key {
-                padding: 0;
-            }
-            .footer-key--description {
-                padding: 0 0 0 1;
-            }
-        }
-        HorizontalGroup.binding-group {            
-            width: auto;
-            height: 1;
-        }
-        KeyGroup .binding-group.-compact {
-            FooterKey.-grouped {
-                margin: 0;
-            }
-            margin: 0 1 0 0;
-            padding-left: 1;
-        }
-
-        FooterKey.-grouped {
-            margin: 0 1;            
-        }
-        FooterLabel {
-            margin: 0 1 0 0;            
-            color: $footer-description-foreground;
-            background: $footer-description-background;
-        }
-
-       
-    }
-    """
+    hull_height = Scalar.from_number(1)
+    hull_dock = 'bottom'
+    material = Material(surface=FooterBackgroundColour, ink=PrimaryColour)
+    part_materials = {'footer-key--description': EMPTY_MATERIAL, 'footer-key--key': EMPTY_MATERIAL}
 
     key_type: ClassVar[type[FooterKey]] = FooterKey
     """The key widget each binding is shown with."""
 
-    compact = reactive(False, toggle_class="-compact")
+    compact = reactive(False)
     """Display in compact style."""
     show_command_palette = reactive(True)
     """Show the key to invoke the command palette."""
@@ -290,7 +256,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
         *children: Widget,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         show_command_palette: bool = True,
         compact: bool = False,
@@ -310,23 +276,23 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
             *children,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         self.set_reactive(Footer.show_command_palette, show_command_palette)
         self.set_reactive(Footer.compact, compact)
-        self.set_class(compact, "-compact", update=False)
+        self.refresh_paint()
         self._binding_projection = FooterProjection((), None, "", 0)
         self._binding_update_pending = False
         self._binding_revision = 0
 
     def compose(self) -> ComposeResult:
         projection = self._binding_projection
-        self.styles.grid_size_columns = projection.columns
+        self.hull.set_grid_columns(projection.columns)
         for part in projection.groups:
             yield KeyGroup(part, *(self._make_key(item, grouped=part.grouped)
                                    for item in part.bindings))
-        mode_label = FooterLabel(projection.mode_label, classes="-mode")
+        mode_label = FooterModeLabel(projection.mode_label)
         mode_label.display = bool(projection.mode_label)
         yield mode_label
         if projection.palette is not None:
@@ -346,8 +312,9 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
                 (binding.tooltip or binding.description) if palette else
                 (item.tooltip or binding.description) if grouped else item.tooltip
             ),
-            classes="-command-palette" if palette else "-grouped" if grouped else "",
         )
+        key._is_command_palette = palette
+        key._is_grouped = grouped
         return key
 
     def bindings_changed(self, screen: Screen) -> None:
@@ -415,7 +382,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
         if projection == self._binding_projection:
             return
         previous = self._binding_projection
-        mode_label = self.query_one(".-mode", FooterLabel)
+        mode_label = self.query_one(FooterModeLabel)
         if previous.groups != projection.groups or previous.palette != projection.palette:
             groups = list(self.query_children(KeyGroup))
             added = [KeyGroup(part) for part in projection.groups[len(groups):]]
@@ -425,7 +392,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
             if not self.is_attached or self._closing or self._pruning:
                 return
             existing = {key.action: key for key in self.query(FooterKey)
-                        if not key.has_class("-command-palette")}
+                        if not key._is_command_palette}
             desired = {item.binding.action for part in projection.groups for item in part.bindings}
             # A key whose action is unbound now stays built and hidden: switching between
             # screens with different bindings must not rebuild the same keys every time.
@@ -440,7 +407,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
             for group in groups[len(projection.groups):]:
                 group.display = False
             palette_keys = [key for key in self.query_children(FooterKey)
-                            if key.has_class("-command-palette")]
+                            if key._is_command_palette]
             if projection.palette is not None:
                 if palette_keys:
                     self._update_key(palette_keys[0], projection.palette, palette=True)
@@ -451,7 +418,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
         if previous.mode_label != projection.mode_label:
             mode_label.update(projection.mode_label)
             mode_label.display = bool(projection.mode_label)
-        self.styles.grid_size_columns = projection.columns
+        self.hull.set_grid_columns(projection.columns)
         self._binding_projection = projection
 
     def _update_key(
@@ -465,7 +432,7 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
             (item.tooltip or binding.description) if grouped else item.tooltip
         ) or None
         if (key.key, key.action, key.key_display, key.description, key._disabled, key.tooltip,
-            key.has_class("-grouped")) == (
+            key._is_grouped) == (
             binding.key, binding.action, item.key_display, description, not item.enabled, tooltip,
             grouped
         ):
@@ -474,8 +441,9 @@ class Footer(HorizontalContainer, ScrollableContainer, can_focus=False, can_focu
         key.key, key.action = binding.key, binding.action
         key.key_display, key.description = item.key_display, description
         key._disabled = not item.enabled
-        key.set_class(not item.enabled, "-disabled")
-        key.set_class(grouped, "-grouped")
+        key._is_grouped = grouped
+        key._is_command_palette = palette
+        key.refresh_paint()
         key.tooltip = tooltip
         key.refresh(layout=changed_size)
 

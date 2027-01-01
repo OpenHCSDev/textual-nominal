@@ -1,6 +1,8 @@
+from __future__ import annotations
+from ui_theme.scheme import BlockCursorBackgroundColour, BlockCursorForegroundColour
+from textual.engine.material import InteractionFlag, Material
 """Provides a list item widget for use with `ListView`."""
 
-from __future__ import annotations
 
 from textual import events, on
 from textual.message import Message
@@ -18,6 +20,13 @@ class ListItem(Widget, can_focus=False):
     """
 
     highlighted = reactive(False)
+    selected_material = Material(surface=BlockCursorBackgroundColour, ink=BlockCursorForegroundColour)
+
+    def interaction_flags(self) -> InteractionFlag:
+        flags = super().interaction_flags()
+        if self.highlighted:
+            flags |= InteractionFlag.SELECTED
+        return flags
     """Is this item highlighted?"""
 
     class _ChildClicked(Message):
@@ -32,10 +41,10 @@ class ListItem(Widget, can_focus=False):
         self.post_message(self._ChildClicked(self))
 
     def watch_highlighted(self, value: bool) -> None:
-        self.set_class(value, "-highlight")
+        self.refresh_paint()
 
     @on(events.Enter)
     @on(events.Leave)
     def on_enter_or_leave(self, event: events.Enter | events.Leave) -> None:
         event.stop()
-        self.set_class(self.is_mouse_over, "-hovered")
+        self.refresh_paint()

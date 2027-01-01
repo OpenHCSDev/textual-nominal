@@ -1,6 +1,6 @@
 """Provides a radio button widget."""
-
 from __future__ import annotations
+
 
 from textual.widgets._toggle_button import ToggleButton
 

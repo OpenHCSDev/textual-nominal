@@ -2,8 +2,8 @@
 
 Functions and classes to manage terminal geometry (anything involving coordinates or dimensions).
 """
-
 from __future__ import annotations
+
 
 import os
 from functools import lru_cache

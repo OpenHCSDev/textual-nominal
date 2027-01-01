@@ -1,6 +1,54 @@
 """Provides a scrollable text-logging widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from collections import deque
 from typing import TYPE_CHECKING, NamedTuple, Optional, cast
@@ -49,16 +97,8 @@ class DeferredRender(NamedTuple):
 class RichLog(ScrollView, can_focus=True):
     """A widget for logging Rich renderables and text."""
 
-    DEFAULT_CSS = """
-    RichLog{
-        background: $surface;
-        color: $foreground;
-        overflow-y: scroll;
-        &:focus {
-            background-tint: $foreground 5%;
-        }
-    }
-    """
+    hull_overflow_y = 'scroll'
+    material = Material(surface=SurfaceColour, ink=ForegroundColour)
 
     max_lines: var[int | None] = var[Optional[int]](None)
     min_width: var[int] = var(78)
@@ -78,7 +118,7 @@ class RichLog(ScrollView, can_focus=True):
         auto_scroll: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Create a `RichLog` widget.
@@ -97,7 +137,7 @@ class RichLog(ScrollView, can_focus=True):
             classes: The CSS classes of the text log.
             disabled: Whether the text log is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.max_lines = max_lines
         """Maximum number of lines in the log or `None` for no maximum."""
         self._start_line: int = 0

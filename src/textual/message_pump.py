@@ -7,8 +7,8 @@ A `MessagePump` is a base class for any object which processes messages, which i
     Most of the method here are useful in general app development.
 
 """
-
 from __future__ import annotations
+
 
 import asyncio
 import threading
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
     from textual.app import App
     from textual.await_complete import AwaitComplete
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
 
 MessageType = TypeVar("MessageType", bound="Message")
@@ -305,7 +305,7 @@ class MessagePump(ParentLinks, metaclass=_MessagePumpMeta):
         signals, self._subscribed_signals = self._subscribed_signals, None
         if signals is not None:
             for signal in tuple(signals):
-                signal.unsubscribe(cast("DOMNode", self))
+                signal.unsubscribe(cast("Entity", self))
 
     @cached_property
     def _message_queue(self) -> Queue[Message | None]:

@@ -3,15 +3,15 @@
 Contains the `Suggester` class, used by the [Input](/widgets/input) widget.
 
 """
-
 from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Iterable
 
 from textual.cache import LRUCache
-from textual.dom import DOMNode
+from textual.engine.entity import Entity
 from textual.message import Message
 
 
@@ -48,7 +48,7 @@ class Suggester(ABC):
         self.cache = LRUCache(1024) if use_cache else None
         self.case_sensitive = case_sensitive
 
-    async def _get_suggestion(self, requester: DOMNode, value: str) -> None:
+    async def _get_suggestion(self, requester: Entity, value: str) -> None:
         """Used by widgets to get completion suggestions.
 
         Note:

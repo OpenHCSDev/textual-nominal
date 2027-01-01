@@ -6,8 +6,8 @@ Unlike Rich Text, Content is *immutable* so you can't modify it in place, and mo
 This is more like the builtin str, and allows Textual to make some significant optimizations.
 
 """
-
 from __future__ import annotations
+
 
 import re
 from functools import cached_property, total_ordering
@@ -30,7 +30,7 @@ from textual._loop import loop_last
 from textual.ansi_palette import AnsiPalette, NativeAnsiPalette
 from textual.cache import FIFOCache
 from textual.color import Color
-from textual.css.types import TextAlign, TextOverflow
+from textual.engine.scalars import TextAlign, TextOverflow
 from textual.selection import Selection
 from textual.strip import Strip
 from textual.style import Style

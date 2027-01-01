@@ -4,8 +4,8 @@ This module contains classes for working with Textual's command palette.
 See the guide on the [Command Palette](../guide/command_palette.md) for full details.
 
 """
-
 from __future__ import annotations
+
 
 from abc import abstractmethod
 from asyncio import (
@@ -447,61 +447,107 @@ class Command(Option):
         return NotImplemented
 
 
-class CommandList(OptionList, can_focus=False):
+from ui_theme.scheme import (
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BorderColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    PanelColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AutoHeight, FillWidth, HorizontalCentered, OverlayHull, StartsHidden, Unpadded
+from textual.engine.material import BOLD_STYLE, BorderSpec, DIM_STYLE, Material, UNDERLINE_STYLE
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
+
+class ColourSchemeProvider(Provider):
+    """Command palette provider switching active ui_theme ColourSchemes."""
+
+    @property
+    def _schemes(self) -> list[tuple[str, Callable[[], None]]]:
+        app = self.app
+
+        def _setter(scheme_name: str) -> Callable[[], None]:
+            def _apply() -> None:
+                app.theme = scheme_name
+
+            return _apply
+
+        return [(name, _setter(name)) for name in sorted(app.available_themes)]
+
+    async def discover(self) -> Hits:
+        for name, callback in self._schemes:
+            yield DiscoveryHit(name, callback)
+
+    async def search(self, query: str) -> Hits:
+        matcher = self.matcher(query)
+        for name, callback in self._schemes:
+            score = matcher.match(name)
+            if score > 0:
+                yield Hit(score, matcher.highlight(name), callback)
+
+
+class CommandPaletteContainer(HorizontalCentered, Vertical):
+    """Outer command palette column."""
+
+    hull_margin = Spacing(3, 0, 0, 0)
+    material = Material(surface=PanelColour, ink=ForegroundColour)
+
+
+class CommandInputBar(AutoHeight, Horizontal):
+    """Search input header row."""
+
+    material = Material(border=BorderSpec.horizontal("hkey", BorderColour))
+
+
+class CommandResultsOverlay(OverlayHull, AutoHeight, StartsHidden, Vertical):
+    """Results dropdown overlay container."""
+
+
+class CommandBusyIndicator(AutoHeight, LoadingIndicator):
+    """Busy loading indicator beneath the command list."""
+
+    starts_visible = False
+    material = Material(
+        border=BorderSpec(
+            edge="",
+            colour=TRANSPARENT,
+            bottom_edge="hkey",
+            bottom_colour=BorderColour,
+        )
+    )
+
+
+class CommandList(AutoHeight, Unpadded, OptionList, can_focus=False):
     """The command palette command list."""
 
-    DEFAULT_CSS = """
-    
-    CommandList:ansi {
-        & > .option-list--option-highlighted {             
-            color: $block-cursor-foreground;
-            background: $block-cursor-background;
-            text-style: $block-cursor-text-style;    
-        }               
-    }       
-    
-    CommandList {
-        visibility: hidden;
-        border-top: blank;
-        border-bottom: hkey black;
-        border-left: none;
-        border-right: none;
-        height: auto;
-        max-height: 70vh;
-        background: transparent;
-        padding: 0;
+    starts_visible = False
+    hull_max_height = Scalar(70.0, Unit.VIEW_HEIGHT)
+    material = Material(
+        surface=TRANSPARENT,
+        border=BorderSpec(
+            edge="blank",
+            colour=TRANSPARENT,
+            right_edge="",
+            bottom_edge="hkey",
+            bottom_colour=Color(0, 0, 0),
+            left_edge="",
+        ),
+    )
+    focus_material = Material(border=BorderSpec.uniform("blank", TRANSPARENT))
+    part_materials = {
+        "option-list--option-highlighted": Material(
+            surface=BlockCursorBackgroundColour,
+            ink=BlockCursorForegroundColour,
+            emphasis=BOLD_STYLE,
+        ),
+        "option-list--option": Material(
+            ink=ForegroundColour,
+            emphasis=BOLD_STYLE,
+        ),
     }
-
-    CommandList:focus {
-        border: blank;
-    }
-
-    CommandList.--visible {
-        visibility: visible;
-    }
-
-    CommandList.--populating {
-        border-bottom: none;
-    }
-
-    CommandList > .option-list--option-highlighted {
-        color: $block-cursor-blurred-foreground;
-        background: $block-cursor-blurred-background;
-        text-style: $block-cursor-blurred-text-style;        
-    }
-    
-
-    CommandList:nocolor > .option-list--option-highlighted {       
-        text-style: reverse;
-    }
-
-    CommandList > .option-list--option {
-        padding: 0 2;
-        color: $foreground;
-        text-style: bold;
-    }
-    """
-
 
     def action_cursor_down(self) -> None:
         """Open the native results before stepping their current selection."""
@@ -513,42 +559,31 @@ class CommandList(OptionList, can_focus=False):
             super().action_cursor_down()
 
 
-class SearchIcon(Static, inherit_css=False):
+class SearchIcon(Static):
     """Widget for displaying a search icon before the command input."""
 
-    DEFAULT_CSS = """
-    SearchIcon {
-        color: #000;  /* required for snapshot tests */
-        margin-left: 1;
-        margin-top: 1;
-        width: 2;
-    }
-    """
+    hull_width = Scalar.from_number(2)
+    hull_margin = Spacing(1, 0, 0, 1)
+    material = Material(ink=ForegroundMutedColour)
 
     icon: var[str] = var("🔎")
-    """The icon to display."""
 
     def render(self) -> VisualType:
-        """Render the icon.
-
-        Returns:
-            The icon renderable.
-        """
         return self.icon
 
 
 class CommandInput(Input):
     """The command palette input control."""
 
-    DEFAULT_CSS = """
-    CommandInput, CommandInput:focus {
-        border: blank;
-        width: 1fr;
-        padding-left: 0;
-        background: transparent;
-        background-tint: 0%;
-    }
-    """
+    hull_padding = Spacing(0, 1, 0, 0)
+    material = Material(
+        surface=TRANSPARENT,
+        border=BorderSpec.uniform("blank", TRANSPARENT),
+    )
+    focus_material = Material(
+        surface=TRANSPARENT,
+        border=BorderSpec.uniform("blank", TRANSPARENT),
+    )
 
 
 class PaletteBoundaryCommand(NavigationCommand):
@@ -569,105 +604,12 @@ class CommandPalette(
 ):
     """The Textual command palette."""
 
-    AUTO_FOCUS = "CommandInput"
-
-    COMPONENT_CLASSES: ClassVar[set[str]] = Screen.COMPONENT_CLASSES | {
-        "command-palette--help-text",
-        "command-palette--highlight",
+    AUTO_FOCUS = CommandInput
+    hull_align_horizontal = "center"
+    part_materials = {
+        "command-palette--help-text": Material(ink=ForegroundMutedColour, emphasis=DIM_STYLE),
+        "command-palette--highlight": Material(emphasis=BOLD_STYLE + UNDERLINE_STYLE),
     }
-    """
-    | Class | Description |
-    | :- | :- |
-    | `command-palette--help-text` | Targets the help text of a matched command. |
-    | `command-palette--highlight` | Targets the highlights of a matched command. |
-    """
-
-    DEFAULT_CSS = """
-   
-    CommandPalette:inline {
-        /* If the command palette is invoked in inline mode, we may need additional lines. */
-        min-height: 20;
-    }
-    CommandPalette {
-        color: $foreground;
-        background: $background 60%;
-        align-horizontal: center;        
-
-        /* The input is live from the first frame: input events reach only
-           displayed widgets, so hiding it would drop what the user types.
-           The results wait for the first gather, so they appear at once. */
-        #--results {
-            display: none;
-        }
-
-        &:ansi {
-            background: transparent;
-        }
-    }
-
-    CommandPalette.-ready {
-        #--results {
-            display: block;
-        }
-    }
-
-
-    CommandPalette > .command-palette--help-text  {
-        color: transparent;
-        text-style: dim not bold;
-    }
-    
-    CommandPalette > .command-palette--highlight {
-        text-style: bold underline;
-    }   
-
-    CommandPalette:nocolor > .command-palette--highlight {
-        text-style: underline;
-    }
-
-    CommandPalette > Vertical {
-        margin-top: 3; 
-        height: 100%;
-        visibility: hidden;
-        background: $surface;
-        &:dark { background: $panel-darken-1; }
-    }
-
-    CommandPalette #--input {
-        height: auto;
-        visibility: visible;
-        border: hkey black 50%;
-    }
-
-    CommandPalette #--input.--list-visible {
-        border-bottom: none;
-    }
-
-    CommandPalette #--input Label {
-        margin-top: 1;
-        margin-left: 1;
-    }
-
-    CommandPalette #--input Button {
-        min-width: 7;
-        margin-right: 1;
-    }
-
-    CommandPalette #--results {
-        overlay: screen;
-        height: auto;
-    }
-
-    CommandPalette LoadingIndicator {
-        height: auto;
-        visibility: hidden;
-        border-bottom: hkey $border;
-    }
-
-    CommandPalette LoadingIndicator.--visible {
-        visibility: visible;
-    }
-    """
 
     def apply_navigation(self, command: NavigationCommand) -> object:
         return command.apply(self.query_one(CommandList))
@@ -716,21 +658,12 @@ class CommandPalette(
         placeholder: str = "Search for commands…",
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
     ) -> None:
-        """Initialise the command palette.
-
-        Args:
-            providers: An optional list of providers to use. If None, the providers supplied
-                in the App or Screen will be used.
-            placeholder: The placeholder text for the command palette.
-        """
+        """Initialise the command palette."""
         super().__init__(
             id=id,
-            classes=classes,
             name=name,
         )
-        self.add_class("--textual-command-palette")
 
         self._selected_command: DiscoveryHit | Hit | None = None
         """The command that was selected by the user."""
@@ -755,7 +688,7 @@ class CommandPalette(
         Returns:
             `True` if a command palette is currently open, `False` if not.
         """
-        return app.screen.has_class("--textual-command-palette")
+        return isinstance(app.screen, CommandPalette)
 
     @property
     def _provider_classes(self) -> set[type[Provider]]:
@@ -798,20 +731,15 @@ class CommandPalette(
             return {*get_providers(self._supplied_providers)}
 
     def compose(self) -> ComposeResult:
-        """Compose the command palette.
-
-        Returns:
-            The content of the screen.
-        """
-        with Vertical(id="--container"):
-            with Horizontal(id="--input"):
+        with CommandPaletteContainer(id="--container"):
+            with CommandInputBar(id="--input"):
                 yield SearchIcon()
                 yield CommandInput(placeholder=self._placeholder, select_on_focus=False)
                 if not self.run_on_select:
                     yield Button("\u25b6")
-            with Vertical(id="--results"):
+            with CommandResultsOverlay(id="--results"):
                 yield CommandList()
-                yield LoadingIndicator()
+                yield CommandBusyIndicator()
 
     @on(Click)
     def _on_click(self, event: Click) -> None:  # type: ignore[override]
@@ -920,22 +848,12 @@ class CommandPalette(
         )
 
     def _watch__list_visible(self) -> None:
-        """React to the list visible flag being toggled."""
-        self.query_one(CommandList).set_class(self._list_visible, "--visible")
-        self.query_one("#--input", Horizontal).set_class(
-            self._list_visible, "--list-visible"
-        )
+        self.query_one(CommandList).visible = self._list_visible
         if not self._list_visible:
             self._show_busy = False
 
     async def _watch__show_busy(self) -> None:
-        """React to the show busy flag being toggled.
-
-        This watcher adds or removes a busy indication depending on the
-        flag's state.
-        """
-        self.query_one(LoadingIndicator).set_class(self._show_busy, "--visible")
-        self.query_one(CommandList).set_class(self._show_busy, "--populating")
+        self.query_one(CommandBusyIndicator).visible = self._show_busy
 
     @staticmethod
     async def _consume(hits: Hits, commands: Queue[DiscoveryHit | Hit]) -> None:
@@ -1183,7 +1101,7 @@ class CommandPalette(
             self._hit_count = 0
             self._start_no_matches_countdown(search_value)
 
-        self.add_class("-ready")
+        self.query_one(CommandResultsOverlay).display = True
 
     def _cancel_gather_commands(self) -> None:
         """Cancel any operation that is gather commands."""

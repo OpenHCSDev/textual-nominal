@@ -1,6 +1,54 @@
 """Provides a Textual application header widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from datetime import datetime
 
@@ -8,7 +56,7 @@ from rich.text import Text
 
 from textual.app import ComposeResult, RenderResult
 from textual.content import Content
-from textual.dom import NoScreen
+from textual.engine.entity import NoScreen
 from textual.events import Click, Mount
 from textual.reactive import Reactive
 from textual.widget import Widget
@@ -19,18 +67,12 @@ from textual._on import on
 class HeaderIcon(Widget):
     """Display an 'icon' on the left of the header."""
 
-    DEFAULT_CSS = """
-    HeaderIcon {
-        dock: left;
-        padding: 0 1;
-        width: 8;
-        content-align: left middle;
-    }
-
-    HeaderIcon:hover {
-        background: $foreground 10%;
-    }
-    """
+    hull_width = Scalar.from_number(8)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_dock = 'left'
+    hull_content_align_horizontal = 'left'
+    hull_content_align_vertical = 'middle'
+    hover_material = Material(surface=ForegroundColour, surface_alpha=0.1)
 
     icon = Reactive("⭘")
     """The character to use as the icon within the header."""
@@ -60,13 +102,9 @@ class HeaderIcon(Widget):
 class HeaderClockSpace(Widget):
     """The space taken up by the clock on the right of the header."""
 
-    DEFAULT_CSS = """
-    HeaderClockSpace {
-        dock: right;
-        width: 10;
-        padding: 0 1;
-    }
-    """
+    hull_width = Scalar.from_number(10)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_dock = 'right'
 
     def render(self) -> RenderResult:
         """Render the header clock space.
@@ -80,14 +118,9 @@ class HeaderClockSpace(Widget):
 class HeaderClock(HeaderClockSpace):
     """Display a clock on the right of the header."""
 
-    DEFAULT_CSS = """
-    HeaderClock {
-        background: $foreground-darken-1 5%;
-        color: $foreground;
-        text-opacity: 85%;
-        content-align: center middle;
-    }
-    """
+    hull_content_align_horizontal = 'center'
+    hull_content_align_vertical = 'middle'
+    material = Material(surface=ForegroundColour, surface_alpha=0.05, ink=ForegroundColour)
 
     time_format: Reactive[str] = Reactive("%X")
 
@@ -107,33 +140,21 @@ class HeaderClock(HeaderClockSpace):
 class HeaderTitle(Static):
     """Display the title / subtitle in the header."""
 
-    DEFAULT_CSS = """
-    HeaderTitle {
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-        content-align: center middle;
-        width: 100%;
-    }
-    """
+    hull_width = Scalar.parse('100%', Unit.WIDTH)
+    hull_content_align_horizontal = 'center'
+    hull_content_align_vertical = 'middle'
+    hull_line_wrap = 'nowrap'
+    hull_line_overflow = 'ellipsis'
 
 
 class Header(Widget):
     """A header widget with icon and clock."""
 
-    DEFAULT_CSS = """
-    Header {
-        dock: top;
-        width: 100%;
-        background: $panel;
-        color: $foreground;
-        height: 1;
-    }
-    Header.-tall {
-        height: 3;
-    }
-    """
+    hull_width = Scalar.parse('100%', Unit.WIDTH)
+    hull_height = Scalar.from_number(1)
+    hull_dock = 'top'
+    material = Material(surface=PanelColour, ink=ForegroundColour)
 
-    DEFAULT_CLASSES = ""
 
     tall: Reactive[bool] = Reactive(False)
     """Set to `True` for a taller header or `False` for a single line header."""
@@ -150,7 +171,7 @@ class Header(Widget):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         icon: str | None = None,
         time_format: str | None = None,
     ):
@@ -164,7 +185,7 @@ class Header(Widget):
             icon: Single character to use as an icon, or `None` for default.
             time_format: Time format (used by strftime) for clock, or `None` for default.
         """
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
         self._show_clock = show_clock
         if icon is not None:
             self.icon = icon
@@ -181,11 +202,11 @@ class Header(Widget):
         )
 
     def watch_tall(self, tall: bool) -> None:
-        self.set_class(tall, "-tall")
+        self.hull.set_height(3 if self.tall else 1)
 
     @on(Click)
     def _on_click(self):
-        self.toggle_class("-tall")
+        self.tall = not self.tall
 
     def format_title(self) -> Content:
         """Format the title and subtitle.

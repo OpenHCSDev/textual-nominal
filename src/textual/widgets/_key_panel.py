@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from collections import defaultdict
 from itertools import groupby
@@ -24,19 +72,10 @@ if TYPE_CHECKING:
 class BindingsTable(Static):
     """A widget to display bindings."""
 
-    COMPONENT_CLASSES = {
-        "bindings-table--key",
-        "bindings-table--description",
-        "bindings-table--divider",
-        "bindings-table--header",
-    }
+    hull_width = AUTO
+    hull_height = AUTO
+    part_materials = {'bindings-table--description': EMPTY_MATERIAL, 'bindings-table--divider': EMPTY_MATERIAL, 'bindings-table--header': EMPTY_MATERIAL, 'bindings-table--key': EMPTY_MATERIAL}
 
-    DEFAULT_CSS = """
-    BindingsTable {
-        width: auto;
-        height: auto;
-    }
-    """
 
     def render_bindings_table(self) -> Table:
         """Render a table with all the key bindings.
@@ -122,45 +161,16 @@ class KeyPanel(VerticalScroll, can_focus=False):
     Shows bindings for currently focused widget.
     """
 
-    DEFAULT_CSS = """
-    KeyPanel {
-        split: right;
-        width: 33%;
-        min-width: 30;
-        max-width: 60;
-        border-left: vkey $foreground 30%;
-        padding: 0 1;
-        height: 1fr;
-        padding-right: 1;
-        align: center top;
+    hull_width = Scalar.parse('33%', Unit.WIDTH)
+    hull_height = Scalar.parse('1fr', Unit.HEIGHT)
+    hull_min_width = Scalar.from_number(30)
+    hull_max_width = Scalar.from_number(60)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_align_horizontal = 'center'
+    hull_align_vertical = 'top'
+    material = Material(border=BorderSpec(edge='', colour=TRANSPARENT, right_edge='', right_colour=TRANSPARENT, bottom_edge='', bottom_colour=TRANSPARENT, left_edge='vkey', left_colour=ForegroundColour))
+    part_materials = {'bindings-table--description': Material(ink=ForegroundColour), 'bindings-table--divider': Material(ink=TRANSPARENT), 'bindings-table--header': Material(ink=ForegroundColour, emphasis=UNDERLINE_STYLE), 'bindings-table--key': Material(ink=ForegroundColour, emphasis=BOLD_STYLE)}
 
-        &> BindingsTable > .bindings-table--key {
-            color: $text-accent;
-            text-style: bold;
-            padding: 0 1;
-        }
-
-        &> BindingsTable > .bindings-table--description {
-            color: $foreground;
-        }
-
-        &> BindingsTable > .bindings-table--divider {
-            color: transparent;
-        }
-
-        &> BindingsTable > .bindings-table--header {        
-            color: $text-primary;
-            text-style: underline;
-        }
-
-        #bindings-table {
-            width: auto;
-            height: auto;
-        }
-    }
-    """
-
-    DEFAULT_CLASSES = "-textual-system"
 
     def compose(self) -> ComposeResult:
         yield BindingsTable(shrink=True, expand=False)
@@ -179,7 +189,7 @@ class KeyPanel(VerticalScroll, can_focus=False):
         def _bindings_changed(screen: Screen) -> None:
             self.call_after_refresh(bindings_changed, screen)
 
-        self.set_class(self.app.ansi_color, "-ansi-scrollbar")
+        self.refresh_paint()
         self.screen.bindings_updated_signal.subscribe(self, _bindings_changed)
 
     @on(Unmount)

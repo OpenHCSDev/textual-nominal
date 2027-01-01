@@ -460,7 +460,7 @@ class MaskedInput(Input, can_focus=True):
         select_on_focus: bool = True,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -492,7 +492,7 @@ class MaskedInput(Input, can_focus=True):
             select_on_focus=select_on_focus,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
             compact=compact,
         )
@@ -540,8 +540,8 @@ class MaskedInput(Input, can_focus=True):
         def set_classes() -> None:
             """Set classes for valid flag."""
             valid = self._valid
-            self.set_class(not valid, "-invalid")
-            self.set_class(valid, "-valid")
+            self.refresh_paint()
+            self.refresh_paint()
 
         result = super().validate(value)
         validation_results: list[ValidationResult] = [self._template.validate(value)]

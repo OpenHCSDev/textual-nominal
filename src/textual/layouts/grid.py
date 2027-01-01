@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Iterable
 
 from textual._resolve import resolve
 from textual._measurement import GRID_HEIGHT, height_dependency
-from textual.css.scalar import Scalar
+from textual.engine.scalars import Scalar
 from textual.geometry import Region, Size, Spacing
 from textual.layout import ArrangeResult, Layout, WidgetPlacement
 from textual.visual import visualize

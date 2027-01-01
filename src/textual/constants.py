@@ -1,8 +1,8 @@
 """
 This module contains constants, which may be set in environment variables.
 """
-
 from __future__ import annotations
+
 
 import os
 from typing import get_args

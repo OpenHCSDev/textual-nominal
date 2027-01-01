@@ -4,8 +4,8 @@ Here you will find the [App][textual.app.App] class, which is the base class for
 
 See [app basics](/guide/app) for how to build Textual apps.
 """
-
 from __future__ import annotations
+
 
 import asyncio
 import importlib
@@ -72,7 +72,6 @@ from textual import (
     messages,
     on,
 )
-from textual._animator import DEFAULT_EASING, Animatable, Animator, EasingFunction
 from textual._ansi_sequences import SYNC_END, SYNC_START
 from textual._ansi_theme import ALABASTER, MONOKAI
 from textual._callback import invoke
@@ -83,11 +82,7 @@ from textual._context import NoActiveAppError, active_app, active_message_pump
 from textual._context import message_hook as message_hook_context_var
 from textual._event_broker import NoHandler, extract_handler_actions
 from textual._files import generate_datetime_filename
-from textual._path import (
-    CSSPathType,
-    _css_path_type_as_list,
-    _make_path_object_relative,
-)
+
 from textual._types import AnimationLevel
 from textual.actions import ActionParseResult, SkipAction
 from textual.ansi_palette import AnsiPalette, MappedAnsiPalette
@@ -99,14 +94,26 @@ from textual.system_commands import SystemCommandsProvider
 from textual.compose import compose_async
 from textual.content import Content
 from textual.cursor_shape import CellCursor, CursorShape
-from textual.css.errors import StylesheetError
-from textual.css.query import NoMatches
-from textual.css.stylesheet import RulesMap, Stylesheet
-from textual.dom import DOMNode, NoScreen
-from textual.design import ColorSystem
+from ui_theme.colour import TerminalOwnedPalette
+from ui_theme.scheme import ColourScheme
+
+from textual.command import ColourSchemeProvider
 from textual.driver import Driver
+from textual.engine.clock import DISPLAY_HZ, FrameTick, TickClock
+from textual.engine.entity import Entity, NoScreen
+from textual.engine.input_cmd import (
+    KeyCommand,
+    PasteCommand,
+    PointerAction,
+    PointerButtonCommand,
+    PointerMoveCommand,
+    SubtickCommandBuffer,
+    ViewportResizeCommand,
+    WheelCommand,
+)
+from textual.engine.material import BackgroundTone, DEFAULT_SCHEME, SCHEME_BY_NAME
+from textual.engine.query import NoMatches
 from textual.errors import NoWidget
-from textual.file_monitor import FileMonitor
 from textual.filter import DimFilter, Monochrome, NoColor
 from textual.geometry import Offset, Region, Size
 from textual.keys import (
@@ -128,7 +135,6 @@ from textual.screen import (
     SystemModalScreen,
 )
 from textual.signal import Signal
-from textual.theme import BUILTIN_THEMES, Theme, ThemeProvider
 from textual.timer import Timer
 from textual.visual import SupportsVisual, Visual
 from textual.widget import AwaitMount, Widget
@@ -145,7 +151,6 @@ if TYPE_CHECKING:
     from textual._types import MessageTarget
 
     # Unused & ignored imports are needed for the docs to link to these objects:
-    from textual.css.query import WrongType  # type: ignore  # noqa: F401
     from textual.filter import LineFilter
     from textual.message import Message
     from textual.pilot import Pilot
@@ -316,8 +321,10 @@ class _PrintCapture:
 
 
 @rich.repr.auto
-class App(Generic[ReturnType], DOMNode):
+class App(Generic[ReturnType], Entity):
     """The base class for Textual Applications."""
+
+    material = BackgroundTone.material
 
     _running_apps: ClassVar[WeakKeyDictionary[App[Any], int]] = WeakKeyDictionary()
 
@@ -331,124 +338,13 @@ class App(Generic[ReturnType], DOMNode):
             )
         return apps[0]
 
-    CSS: ClassVar[str] = ""
-    """Inline CSS, useful for quick scripts. This is loaded after CSS_PATH,
-    and therefore takes priority in the event of a specificity clash."""
-
-    # Default (the lowest priority) CSS
-    DEFAULT_CSS: ClassVar[str]
-    DEFAULT_CSS = """
-    App {
-        background: $background;
-        color: $foreground;
-
-        &:ansi {
-            background: ansi_default;
-            color: ansi_default;
-
-            .-ansi-scrollbar {
-                scrollbar-background: ansi_default;
-                scrollbar-background-hover: ansi_default;
-                scrollbar-background-active: ansi_default;
-                scrollbar-color: ansi_blue;
-                scrollbar-color-active: ansi_bright_blue;
-                scrollbar-color-hover: ansi_bright_blue;    
-                scrollbar-corner-color: ansi_default;           
-            }
-
-            .bindings-table--key {
-                color: ansi_magenta;
-            }
-            .bindings-table--description {
-                color: ansi_default;
-            }
-
-            .bindings-table--header {
-                color: ansi_default;
-            }
-
-            .bindings-table--divider {
-                color: transparent;
-                text-style: dim;
-            }
-        }
-
-        /* When a widget is maximized */
-        Screen.-maximized-view {
-            hatch: right $panel;
-            overflow-y: auto !important;
-            align: center middle;
-            .-maximized {
-                dock: initial !important;                
-            }
-        }
-        /* Fade the header title when app is blurred */
-        &:blur HeaderTitle {           
-            text-opacity: 50%;           
-        }
-    }
-    *:disabled:can-focus {
-        opacity: 0.7;
-    }
-    """
-
     MODES: ClassVar[dict[str, str | Callable[[], Screen]]] = {}
-    """Modes associated with the app and their base screens.
-
-    The base screen is the screen at the bottom of the mode stack. You can think of
-    it as the default screen for that stack.
-    The base screens can be names of screens listed in [SCREENS][textual.app.App.SCREENS],
-    [`Screen`][textual.screen.Screen] instances, or callables that return screens.
-
-    Example:
-        ```py
-        class HelpScreen(Screen[None]):
-            ...
-
-        class MainAppScreen(Screen[None]):
-            ...
-
-        class MyApp(App[None]):
-            MODES = {
-                "default": "main",
-                "help": HelpScreen,
-            }
-
-            SCREENS = {
-                "main": MainAppScreen,
-            }
-
-            ...
-        ```
-    """
     DEFAULT_MODE: ClassVar[str] = "_default"
-    """Name of the default mode."""
-
-    MAX_FPS: ClassVar[int] = constants._get_environ_int("TEXTUAL_FPS", 144, minimum=1)
-    """Target frame cadence, overridable by TEXTUAL_FPS or an App subclass.
-
-    This is a scheduling target, not a measured terminal presentation rate.
-    """
-
-    SCREENS: ClassVar[dict[str, Callable[[], Screen[Any]]]] = {}
-    """Screens associated with the app for the lifetime of the app."""
-
-    AUTO_FOCUS: ClassVar[str | None] = "*"
-    """A selector to determine what to focus automatically when a screen is activated.
-
-    The widget focused is the first that matches the given [CSS selector](/guide/queries/#query-selectors).
-    Setting to `None` or `""` disables auto focus.
-    """
-
+    MAX_FPS: ClassVar[int] = constants._get_environ_int("TEXTUAL_FPS", DISPLAY_HZ, minimum=1)
+    SCREENS: ClassVar[dict[str, Callable[[], Screen]]] = {}
     ALLOW_SELECT: ClassVar[bool] = True
-    """A switch to toggle arbitrary text selection for the app.
-    
-    Note that this doesn't apply to Input and TextArea which have builtin support for selection.
-    """
-
     _BASE_PATH: str | None = None
-    CSS_PATH: ClassVar[CSSPathType | None] = None
-    """File paths to load CSS from."""
+    AUTO_FOCUS: ClassVar[type[Widget] | None] = Widget
 
     TITLE: str | None = None
     """A class variable to set the *default* title for the application.
@@ -484,7 +380,11 @@ class App(Generic[ReturnType], DOMNode):
     COMMAND_PALETTE_DISPLAY: ClassVar[str | None] = None
     """How the command palette key should be displayed in the footer (or `None` for default)."""
 
-    ALLOW_IN_MAXIMIZED_VIEW: ClassVar[str] = "Footer"
+    ALLOW_IN_MAXIMIZED_VIEW: ClassVar[type[Widget] | None] = None
+    PAUSE_GC_ON_SCROLL: ClassVar[bool] = False
+    ENABLE_SELECT_AUTO_SCROLL: ClassVar[bool] = True
+    SELECT_AUTO_SCROLL_LINES: ClassVar[int] = 3
+    SELECT_AUTO_SCROLL_SPEED: ClassVar[float] = 60.0
     """The default value of [Screen.ALLOW_IN_MAXIMIZED_VIEW][textual.screen.Screen.ALLOW_IN_MAXIMIZED_VIEW]."""
 
     CLICK_CHAIN_TIME_THRESHOLD: ClassVar[float] = 0.5
@@ -522,68 +422,6 @@ class App(Generic[ReturnType], DOMNode):
     INLINE_PADDING: ClassVar[int] = 1
     """Number of blank lines above an inline app."""
 
-    SUSPENDED_SCREEN_CLASS: ClassVar[str] = ""
-    """Class to apply to suspended screens, or empty string for no class."""
-
-    HORIZONTAL_BREAKPOINTS: ClassVar[list[tuple[int, str]] | None] = []
-    """List of horizontal breakpoints for responsive classes.
-
-    Setting this classvar on `App` or `Screen` will automatically apply TCSS classes to your Screen according to the terminal width.
-    You can then use these classes to adjust the UI to better fit your content to the current terminal dimensions.
-
-    A breakpoint consists of a tuple containing the minimum width where the class should be applied, and the name of the class to set.
-    Only a single class name may be given, and you should avoid having more than one breakpoint for the same size.
-
-    Set `HORIZONTAL_BREAKPOINTS` on your app or screen as follows: 
-
-    ```python
-    class MyApp(App):
-        # Up to 80 cells wide, the screen has the class "-normal"
-        # 80 - 119 cells wide, the screen has the class "-wide"
-        # 120 cells or wider, the screen has the class "-very-wide"
-        HORIZONTAL_BREAKPOINTS = [(0, "-normal"), (80, "-wide"), (120, "-very-wide")]
-    ```
-
-    You can then appliy specfific rules for breakpoints with a rule that targets your screen with the given breakpoint:
-    
-    ```
-    Screen.-wide {
-        # Rules for wide terminals here.
-    }
-    Screen.-very-wide {
-        # Rules for very wide terminals.
-    }
-    ```
-    
-    """
-    VERTICAL_BREAKPOINTS: ClassVar[list[tuple[int, str]] | None] = []
-    """List of vertical breakpoints for responsive classes.
-    
-    Contents are the same as [`HORIZONTAL_BREAKPOINTS`][textual.app.App.HORIZONTAL_BREAKPOINTS], but the integer is compared to the height, rather than the width.
-    """
-
-    # TODO: Enable by default after suitable testing period
-    PAUSE_GC_ON_SCROLL: ClassVar[bool] = False
-    """Pause Python GC (Garbage Collection) when scrolling, for potentially smoother scrolling with many widgets (experimental)."""
-
-    ENABLE_SELECT_AUTO_SCROLL: ClassVar[bool] = True
-    """Enable automatic scrolling if selecting and the mouse is at the top or bottom of the widget?"""
-
-    SELECT_AUTO_SCROLL_LINES: ClassVar[int] = 3
-    """Number of lines in auto-scrolling regions at the top and bottom of a widget."""
-
-    SELECT_AUTO_SCROLL_SPEED: ClassVar[float] = 60.0
-    """Maximum speed of select auto-scroll in lines per second."""
-
-    _PSEUDO_CLASSES: ClassVar[dict[str, Callable[[App[Any]], bool]]] = {
-        "focus": lambda app: app.app_focus,
-        "blur": lambda app: not app.app_focus,
-        "dark": lambda app: app.current_theme.dark,
-        "light": lambda app: not app.current_theme.dark,
-        "inline": lambda app: app.is_inline,
-        "ansi": lambda app: app.native_ansi_color,
-        "nocolor": lambda app: app.no_color,
-    }
 
     title: Reactive[str] = Reactive("", compute=False)
     """The title of the app, displayed in the header."""
@@ -617,36 +455,14 @@ class App(Generic[ReturnType], DOMNode):
     def __init__(
         self,
         driver_class: Type[Driver] | None = None,
-        css_path: CSSPathType | None = None,
-        watch_css: bool = False,
         ansi_color: bool | None = None,
     ):
-        """Create an instance of an app.
-
-        Args:
-            driver_class: Driver class or `None` to auto-detect.
-                This will be used by some Textual tools.
-            css_path: Path to CSS or `None` to use the `CSS_PATH` class variable.
-                To load multiple CSS files, pass a list of strings or paths which
-                will be loaded in order.
-            watch_css: Reload CSS if the files changed. This is set automatically if
-                you are using `textual run` with the `dev` switch.
-            ansi_color: Allow ANSI colors if `True`, or convert ANSI colors to RGB if `False`, `None` to use "ansi" parameter from themes.
-
-        Raises:
-            CssPathError: When the supplied CSS path(s) are an unexpected type.
-        """
+        """Initialize an Arena Terminal Engine App."""
         self._start_time = perf_counter()
-        super().__init__(classes=self.DEFAULT_CLASSES)
+        super().__init__()
         self.features: frozenset[FeatureFlag] = parse_features(os.getenv("TEXTUAL", ""))
 
-        self._registered_themes: dict[str, Theme] = {}
-        """Themes that have been registered with the App using `App.register_theme`.
-        
-        This excludes the built-in themes."""
-
-        for theme in BUILTIN_THEMES.values():
-            self.register_theme(theme)
+        self._registered_schemes: dict[str, ColourScheme] = dict(SCHEME_BY_NAME)
 
         self.set_reactive(App.ansi_color, ansi_color)
         self._filters: list[LineFilter] = [self.ansi_theme]
@@ -693,8 +509,15 @@ class App(Generic[ReturnType], DOMNode):
         self._exit_renderables: list[RenderableType] = []
 
         self._action_targets = {"app", "screen", "focused"}
-        self._animator = Animator(self)
-        self._animate = self._animator.bind(self)
+        self._tick_timer: Timer | None = None
+        self._desired_tick_interval: float | None = None
+        self.tick_clock = TickClock(
+            self._schedule_tick_wakeup,
+            hz=DISPLAY_HZ,
+            animations_enabled=constants.TEXTUAL_ANIMATIONS != "none",
+        )
+        self.subtick_inputs = SubtickCommandBuffer()
+        self.last_tick: FrameTick | None = None
 
         self.mouse_position = Offset(0, 0)
         """The current screen-space mouse position."""
@@ -758,28 +581,9 @@ class App(Generic[ReturnType], DOMNode):
 
         self._logger = Logger(self._log, app=self)
 
-        self._css_has_errors = False
 
-        self.theme_variables: dict[str, str] = {}
-        """Variables generated from the current theme."""
 
-        # Note that the theme must be set *before* self.get_css_variables() is called
-        # to ensure that the variables are retrieved from the currently active theme.
-        self.stylesheet = Stylesheet(
-            variables=self.get_css_variables(),
-            screens=lambda: (screen for stack in self._screen_stacks.values() for screen in stack),
-        )
-
-        css_path = css_path or self.CSS_PATH
-        css_paths = [
-            _make_path_object_relative(css_path, self)
-            for css_path in (
-                _css_path_type_as_list(css_path) if css_path is not None else []
-            )
-        ]
-        self.css_path = css_paths
-
-        self._registry: WeakSet[DOMNode] = WeakSet()
+        self._registry: WeakSet[Entity] = WeakSet()
 
         self._keymap: Keymap = {}
 
@@ -821,11 +625,7 @@ class App(Generic[ReturnType], DOMNode):
         self._disable_tooltips = False
         self._disable_notifications = False
 
-        self.css_monitor = (
-            FileMonitor(self.css_path, self._on_css_change)
-            if watch_css or self.debug
-            else None
-        )
+
         self._screenshot: str | None = None
         self._dom_ready = False
         self._batch_count = 0
@@ -844,7 +644,7 @@ class App(Generic[ReturnType], DOMNode):
         self._original_stderr = sys.__stderr__
         """The original stderr stream (before redirection etc)."""
 
-        self.theme_changed_signal: Signal[Theme] = Signal(self, "theme-changed")
+        self.theme_changed_signal: Signal[ColourScheme] = Signal(self, "theme-changed")
         """Signal that is published when the App's theme is changed.
         
         Subscribers will receive the new theme object as an argument to the callback.
@@ -874,8 +674,6 @@ class App(Generic[ReturnType], DOMNode):
         self.screen_change_signal: Signal[Screen] = Signal(self, "screen-change")
         """A signal published when the current screen changes."""
 
-        self.set_class(self.current_theme.dark, "-dark-mode", update=False)
-        self.set_class(not self.current_theme.dark, "-light-mode", update=False)
 
         self.animation_level: AnimationLevel = constants.TEXTUAL_ANIMATIONS
         """Determines what type of animations the app will display.
@@ -977,7 +775,7 @@ class App(Generic[ReturnType], DOMNode):
         self._exception_event
         self._thread_id = threading.get_ident()
 
-    def _get_dom_base(self) -> DOMNode:
+    def _get_dom_base(self) -> Entity:
         """When querying from the app, we want to query the default screen."""
         return self.default_screen
 
@@ -1230,57 +1028,19 @@ class App(Generic[ReturnType], DOMNode):
             if isinstance(filter, AnsiPalette):
                 filter.enabled = not ansi_color
 
-    def animate(
-        self,
-        attribute: str,
-        value: float | Animatable,
-        *,
-        final_value: object = ...,
-        duration: float | None = None,
-        speed: float | None = None,
-        delay: float = 0.0,
-        easing: EasingFunction | str = DEFAULT_EASING,
-        on_complete: CallbackType | None = None,
-        level: AnimationLevel = "full",
-    ) -> None:
-        """Animate an attribute.
+    def _schedule_tick_wakeup(self, interval: float | None) -> None:
+        self._desired_tick_interval = interval
+        if self._tick_timer is not None:
+            self._tick_timer.stop()
+            self._tick_timer = None
+        if interval is not None and self._running and not self._closed:
+            self._tick_timer = self.set_interval(
+                interval, self._on_tick_frame, name="engine-tick-clock"
+            )
 
-        See the guide for how to use the [animation](/guide/animation) system.
-
-        Args:
-            attribute: Name of the attribute to animate.
-            value: The value to animate to.
-            final_value: The final value of the animation.
-            duration: The duration (in seconds) of the animation.
-            speed: The speed of the animation.
-            delay: A delay (in seconds) before the animation starts.
-            easing: An easing method.
-            on_complete: A callable to invoke when the animation is finished.
-            level: Minimum level required for the animation to take place (inclusive).
-        """
-        self._animate(
-            attribute,
-            value,
-            final_value=final_value,
-            duration=duration,
-            speed=speed,
-            delay=delay,
-            easing=easing,
-            on_complete=on_complete,
-            level=level,
-        )
-
-    async def stop_animation(self, attribute: str, complete: bool = True) -> None:
-        """Stop an animation on an attribute.
-
-        Args:
-            attribute: Name of the attribute whose animation should be stopped.
-            complete: Should the animation be set to its final value?
-
-        Note:
-            If there is no animation scheduled or running, this is a no-op.
-        """
-        await self._animator.stop_animation(self, attribute, complete)
+    def _on_tick_frame(self) -> None:
+        self.subtick_inputs.drain()
+        self.last_tick = self.tick_clock.step()
 
     @property
     def is_dom_root(self) -> bool:
@@ -1460,18 +1220,6 @@ class App(Generic[ReturnType], DOMNode):
             self.action_quit,
         )
 
-        if screen.query("HelpPanel"):
-            yield SystemCommand(
-                "Keys",
-                "Hide the keys and widget help panel",
-                self.action_hide_help_panel,
-            )
-        else:
-            yield SystemCommand(
-                "Keys",
-                "Show help for the focused widget and a summary of available keys",
-                self.action_show_help_panel,
-            )
 
         if screen.maximized is not None:
             yield SystemCommand(
@@ -1510,159 +1258,73 @@ class App(Generic[ReturnType], DOMNode):
         """
         yield from ()
 
-    def get_theme_variable_defaults(self) -> dict[str, str]:
-        """Get the default values for the `variables` used in a theme.
-
-        If the currently specified theme doesn't define a value for a variable,
-        the value specified here will be used as a fallback.
-
-        If a variable is referenced in CSS but does not appear either here
-        or in the theme, the CSS will fail to parse on startup.
-
-        This method allows applications to define their own variables, beyond
-        those offered by Textual, which can then be overridden by a Theme.
-
-        Returns:
-            A mapping of variable name (e.g. "my-button-background-color") to value.
-            Values can be any valid CSS value, e.g. "red 50%", "auto 90%",
-            "#ff0000", "rgb(255, 0, 0)", etc.
-        """
-        return {}
-
-    def get_css_variables(self) -> dict[str, str]:
-        """Get a mapping of variables used to pre-populate CSS.
-
-        May be implemented in a subclass to add new CSS variables.
-
-        Returns:
-            A mapping of variable name to value.
-        """
-        theme = self.current_theme
-        # Build the Textual color system from the theme.
-        # This will contain $secondary, $primary, $background, etc.
-        self.color_system: ColorSystem = theme.to_color_system()
-        variables = self.color_system.generate()
-        # Apply the additional variables from the theme
-        variables = {**variables, **(theme.variables)}
-        theme_variables = self.get_theme_variable_defaults()
-
-        combined_variables = {**theme_variables, **variables}
-        self.theme_variables = combined_variables
-        return combined_variables
-
-    def get_theme(self, theme_name: str) -> Theme | None:
-        """Get a theme by name.
-
-        Args:
-            theme_name: The name of the theme to get. May also be a comma
-                separated list of names, to pick the first available theme.
-
-        Returns:
-            A Theme instance and None if the theme doesn't exist.
-        """
-        theme_names = [token.strip() for token in theme_name.split(",")]
-        for theme_name in theme_names:
-            if theme_name in self.available_themes:
-                return self.available_themes[theme_name]
+    def get_theme(self, theme_name: str) -> ColourScheme | None:
+        """Resolve a registered `ui_theme.scheme.ColourScheme` by name."""
+        for candidate in (token.strip() for token in theme_name.split(",")):
+            if candidate in self._registered_schemes:
+                return self._registered_schemes[candidate]
         return None
 
-    def register_theme(self, theme: Theme) -> None:
-        """Register a theme with the app.
-
-        If the theme already exists, it will be overridden.
-
-        After registering a theme, you can activate it by setting the
-        `App.theme` attribute. To retrieve a registered theme, use the
-        `App.get_theme` method.
-
-        Args:
-            theme: The theme to register.
-        """
-        self._registered_themes[theme.name] = theme
+    def register_theme(self, scheme: ColourScheme) -> None:
+        """Register a `ui_theme.scheme.ColourScheme` with the engine."""
+        self._registered_schemes[scheme.name] = scheme
 
     def unregister_theme(self, theme_name: str) -> None:
-        """Unregister a theme with the app.
-
-        Args:
-            theme_name: The name of the theme to unregister.
-        """
-        if theme_name in self._registered_themes:
-            del self._registered_themes[theme_name]
+        """Unregister a `ColourScheme` by name."""
+        self._registered_schemes.pop(theme_name, None)
 
     @property
-    def available_themes(self) -> dict[str, Theme]:
-        """All available themes (all built-in themes plus any that have been registered).
-
-        A dictionary mapping theme names to Theme instances.
-        """
-        return {**self._registered_themes}
+    def available_themes(self) -> dict[str, ColourScheme]:
+        return dict(self._registered_schemes)
 
     @property
-    def current_theme(self) -> Theme:
-        theme = self.get_theme(self.theme)
-        if theme is None:
-            theme = self.get_theme("textual-dark")
-        assert theme is not None  # validated by _validate_theme
-        return theme
+    def colour_scheme(self) -> ColourScheme:
+        scheme = self.get_theme(self.theme)
+        if scheme is None:
+            scheme = self._registered_schemes.get("textual-dark", DEFAULT_SCHEME)
+        return scheme
 
     def _validate_theme(self, theme_name: str) -> str:
-        if theme_name not in self.available_themes:
-            message = (
-                f"Theme {theme_name!r} has not been registered. "
-                "Call 'App.register_theme' before setting the 'App.theme' attribute."
+        if theme_name not in self._registered_schemes:
+            raise InvalidThemeError(
+                f"ColourScheme {theme_name!r} has not been registered. "
+                "Call 'App.register_theme' before setting 'App.theme'."
             )
-            raise InvalidThemeError(message)
         return theme_name
 
+    def _repaint_all_scenes(self) -> None:
+        self._update_paint_state()
+        for stack in self._screen_stacks.values():
+            for screen in stack:
+                for node in screen.walk_children(Widget, with_self=True):
+                    node.refresh_paint()
+                if screen.is_mounted:
+                    screen._refresh_layout(self.size)
+
     def _watch_theme(self, theme_name: str) -> None:
-        """Apply a theme to the application.
-
-        This method is called when the theme reactive attribute is set.
-        """
-        theme = self.current_theme
-        dark = theme.dark
-        # Setting the theme adds class "-theme-<THEME NAME>" to the App
-        classes = {name: False for name in self.classes if name.startswith("-theme-")}
-        classes[f"-theme-{self.current_theme.name}"] = True
-        classes["-dark-mode"] = dark
-        classes["-light-mode"] = not dark
-
-        self.update_classes(classes, update=False)
-
+        scheme = self.colour_scheme
         self._refresh_truecolor_filter(self.ansi_theme)
-        self.call_next(partial(self.refresh_css, animate=False))
-        self.call_next(self.theme_changed_signal.publish, theme)
+        self.call_next(self._repaint_all_scenes)
+        self.call_next(self.theme_changed_signal.publish, scheme)
 
     def watch_ansi_theme_dark(self, theme: AnsiPalette) -> None:
-        if self.current_theme.dark:
+        if self.colour_scheme.dark:
             self._refresh_truecolor_filter(theme)
-            self.call_next(self.refresh_css)
+            self.call_next(self._repaint_all_scenes)
 
     def watch_ansi_theme_light(self, theme: AnsiPalette) -> None:
-        if not self.current_theme.dark:
+        if not self.colour_scheme.dark:
             self._refresh_truecolor_filter(theme)
-            self.call_next(self.refresh_css)
+            self.call_next(self._repaint_all_scenes)
 
     @property
     def ansi_theme(self) -> AnsiPalette:
-        """The current native ANSI or mapped RGB rendering palette.
-
-        Defines how colors defined as ANSI (e.g. `magenta`) inside Rich renderables
-        are mapped to hex codes.
-        """
-        return (
-            self.ansi_theme_dark if self.current_theme.dark else self.ansi_theme_light
-        )
+        return self.ansi_theme_dark if self.colour_scheme.dark else self.ansi_theme_light
 
     @property
     def native_ansi_color(self) -> bool:
-        """Use native ANSI colors?
-
-        This will return `self.current_theme.ansi` if `self.ansi_color` is `None`,
-        otherwise it will return `self.ansi_color`.
-        """
-        ansi = self.current_theme.ansi if self.ansi_color is None else self.ansi_color
-        return ansi
+        scheme_is_ansi = isinstance(self.colour_scheme.terminal, TerminalOwnedPalette)
+        return scheme_is_ansi if self.ansi_color is None else self.ansi_color
 
     def _refresh_truecolor_filter(self, theme: AnsiPalette) -> None:
         """Update the ANSI to Truecolor filter, if available, with a new theme mapping.
@@ -1732,16 +1394,6 @@ class App(Generic[ReturnType], DOMNode):
         yield "id", self.id, None
         if self.name:
             yield "name", self.name
-        if self.classes:
-            yield "classes", set(self.classes)
-        pseudo_classes = self.pseudo_classes
-        if pseudo_classes:
-            yield "pseudo_classes", set(pseudo_classes)
-
-    @property
-    def animator(self) -> Animator:
-        """The animator object."""
-        return self._animator
 
     @property
     def screen(self) -> Screen[object]:
@@ -2098,7 +1750,7 @@ class App(Generic[ReturnType], DOMNode):
         """
         self.push_screen(
             CommandPalette(
-                providers=[ThemeProvider],
+                providers=[ColourSchemeProvider],
                 placeholder="Search for themes…",
             ),
         )
@@ -2275,7 +1927,8 @@ class App(Generic[ReturnType], DOMNode):
             if key.startswith("wait:"):
                 _, wait_ms = key.split(":")
                 await asyncio.sleep(float(wait_ms) / 1000)
-                await app._animator.wait_until_complete()
+                while app.tick_clock.active_count:
+                    app.tick_clock.step()
             else:
                 if len(key) == 1 and not key.isalnum():
                     key = _character_to_key(key)
@@ -2293,7 +1946,8 @@ class App(Generic[ReturnType], DOMNode):
                 if not await app._settle():
                     # The key stopped the app: the rest have nothing to land on.
                     return
-                await app._animator.wait_until_complete()
+                while app.tick_clock.active_count:
+                    app.tick_clock.step()
                 await app._settle()
 
     def _flush(self, stderr: bool = False) -> None:
@@ -2589,59 +2243,9 @@ class App(Generic[ReturnType], DOMNode):
             return asyncio.run(run_app())
         return loop.run_until_complete(run_app())
 
-    async def _on_css_change(self) -> None:
-        """Callback for the file monitor, called when CSS files change."""
-        css_paths = (
-            self.css_monitor._paths if self.css_monitor is not None else self.css_path
-        )
-        if css_paths:
-            try:
-                time = perf_counter()
-                stylesheet = self.stylesheet.copy()
-                try:
-                    stylesheet.read_all(css_paths)
-                except StylesheetError as error:
-                    # If one of the CSS paths is no longer available (or perhaps temporarily unavailable),
-                    #  we'll end up with partial CSS, which is probably confusing more than anything. We opt to do
-                    #  nothing here, knowing that we'll retry again very soon, on the next file monitor invocation.
-                    #  Related issue: https://github.com/Textualize/textual/issues/3996
-                    self.log.warning(str(error))
-                    return
-                stylesheet.parse()
-                elapsed = (perf_counter() - time) * 1000
-                if self._css_has_errors:
-                    from rich.panel import Panel
-
-                    self.log.system(
-                        Panel(
-                            "CSS files successfully loaded after previous error:\n\n- "
-                            + "\n- ".join(str(path) for path in css_paths),
-                            style="green",
-                            border_style="green",
-                        )
-                    )
-                self.log.system(
-                    f"<stylesheet> loaded {len(css_paths)} CSS files in {elapsed:.0f} ms"
-                )
-            except Exception as error:
-                # TODO: Catch specific exceptions
-                self._css_has_errors = True
-                self.log.error(error)
-                self.bell()
-            else:
-                self._css_has_errors = False
-                self.stylesheet = stylesheet
-                self.stylesheet.update(self)
-                for screen in self.screen_stack:
-                    self.stylesheet.update(screen)
-
     def render(self) -> RenderResult:
-        """Render method, inherited from widget, to render the screen's background.
-
-        May be overridden to customize background visuals.
-
-        """
-        return Blank(self.styles.background)
+        """Render the root scene background."""
+        return Blank(self.bound_material.background_color)
 
     ExpectType = TypeVar("ExpectType", bound=Widget)
 
@@ -2658,7 +2262,7 @@ class App(Generic[ReturnType], DOMNode):
     def get_child_by_id(
         self, id: str, expect_type: type[ExpectType] | None = None
     ) -> ExpectType | Widget:
-        """Get the first child (immediate descendant) of this DOMNode with the given ID.
+        """Get the first child (immediate descendant) of this Entity with the given ID.
 
         Args:
             id: The ID of the node to search for.
@@ -2729,27 +2333,6 @@ class App(Generic[ReturnType], DOMNode):
         """
         return self.screen.get_child_by_type(expect_type)
 
-    def update_styles(self, node: DOMNode, animate: bool = True) -> None:
-        """Immediately update the styles of this node and all descendant nodes.
-
-        Called by Textual whenever CSS classes / pseudo classes change.
-        For example, when you hover over a button, the :hover pseudo class
-        will be added, and this method is called to apply the corresponding
-        :hover styles.
-
-        Args:
-            node: Node to update.
-            animate: Enable animation?
-        """
-        if isinstance(node, App):
-            self.stylesheet.invalidate({""})
-            if self._screen_stack:
-                for screen in self._drawn_screens:
-                    screen.update_node_styles(animate=animate)
-                    screen._pending_styles.clear()
-        else:
-            descendants = node.walk_children(with_self=True)
-            self.stylesheet.update_nodes(descendants, animate=animate)
 
     def mount(
         self,
@@ -2838,7 +2421,6 @@ class App(Generic[ReturnType], DOMNode):
             new_screen: Screen | str = _screen() if callable(_screen) else _screen
             screen, await_mount = self._get_screen(new_screen)
             stack.append(screen)
-            self._load_screen_css(screen)
             screen.post_message(events.ScreenResume())
         else:
             # Mode is not defined
@@ -3042,39 +2624,6 @@ class App(Generic[ReturnType], DOMNode):
         else:
             return (_screen, AwaitMount(_screen, []))
 
-    def _load_screen_css(self, screen: Screen):
-        """Loads the CSS associated with a screen."""
-
-        if self.css_monitor is not None:
-            self.css_monitor.add_paths(screen.css_path)
-
-        update = False
-        for path in screen.css_path:
-            if not self.stylesheet.has_source(str(path), ""):
-                self.stylesheet.read(path)
-                update = True
-        if screen.CSS:
-            try:
-                screen_path = inspect.getfile(screen.__class__)
-            except (TypeError, OSError):
-                screen_path = ""
-            screen_class_var = f"{screen.__class__.__name__}.CSS"
-            read_from = (screen_path, screen_class_var)
-            if not self.stylesheet.has_source(screen_path, screen_class_var):
-                self.stylesheet.add_source(
-                    screen.CSS,
-                    read_from=read_from,
-                    is_default_css=False,
-                    scope=screen._css_type_name if screen.SCOPED_CSS else "",
-                )
-                update = True
-        if update:
-            self.stylesheet.reparse()
-            self.stylesheet.update(self)
-            # The screen was mounted, and styled, before its own CSS was read,
-            # and a pushed screen is not on a stack yet for the source change to
-            # queue it: this screen is the one the new rules are for.
-            self.stylesheet.update(screen)
 
     async def _replace_screen(self, screen: Screen) -> Screen:
         """Handle the replaced screen.
@@ -3176,7 +2725,6 @@ class App(Generic[ReturnType], DOMNode):
             message_pump = self.app
 
         next_screen._push_result_callback(message_pump, callback, future)
-        self._load_screen_css(next_screen)
         next_screen._update_auto_focus()
         screen_stack.append(next_screen)
         if next_screen.is_active:
@@ -3245,7 +2793,6 @@ class App(Generic[ReturnType], DOMNode):
         top_screen = self._screen_stack.pop()
 
         top_screen._pop_result_callback()
-        self._load_screen_css(next_screen)
         self._screen_stack.append(next_screen)
         self.screen.post_message(events.ScreenResume())
         self.screen._push_result_callback(self.screen, None)
@@ -3336,7 +2883,7 @@ class App(Generic[ReturnType], DOMNode):
         previous_screen = screen_stack.pop()
         previous_screen._pop_result_callback()
         self.screen.post_message(
-            events.ScreenResume(refresh_styles=previous_screen.styles.background.a < 0)
+            events.ScreenResume(refresh_styles=False)
         )
         self.screen_change_signal.publish(self.screen)
         self.log.system(f"{self.screen} is active")
@@ -3410,9 +2957,9 @@ class App(Generic[ReturnType], DOMNode):
                 node.mouse_hover = node is widget or node is hover_widget
         if current_hover_over is not hover_widget:
             self.hover_over = hover_widget
-            self.stylesheet.update_hover(
-                node for node in (current_hover_over, hover_widget) if node is not None
-            )
+            for node in (current_hover_over, hover_widget):
+                if node is not None:
+                    node.refresh_paint()
         if self._screen_stack:
             self.screen._clear_tooltip_unless_over(self.mouse_over)
 
@@ -3631,34 +3178,7 @@ class App(Generic[ReturnType], DOMNode):
                 _log_path = os.path.abspath(constants.LOG_FILE)
                 self.log.system(f"Writing logs to {_log_path!r}")
 
-            try:
-                if self.css_path:
-                    self.stylesheet.read_all(self.css_path)
-                for read_from, css, tie_breaker, scope in self._get_default_css():
-                    self.stylesheet.add_source(
-                        css,
-                        read_from=read_from,
-                        is_default_css=True,
-                        tie_breaker=tie_breaker,
-                        scope=scope,
-                    )
-                if self.CSS:
-                    try:
-                        app_path = inspect.getfile(self.__class__)
-                    except (TypeError, OSError):
-                        app_path = ""
-                    read_from = (app_path, f"{self.__class__.__name__}.CSS")
-                    self.stylesheet.add_source(
-                        self.CSS, read_from=read_from, is_default_css=False
-                    )
-            except Exception as error:
-                self._handle_exception(error)
-                self._print_error_renderables()
-                return False
 
-            if self.css_monitor:
-                self.set_interval(0.25, self.css_monitor, name="css monitor")
-                self.log.system("STARTED", self.css_monitor)
             return True
 
         async def run_process_messages():
@@ -3677,8 +3197,7 @@ class App(Generic[ReturnType], DOMNode):
                         await self._dispatch_message(
                             events.Resize.from_dimensions(self.size, None)
                         )
-                        default_screen = self.screen
-                        self.stylesheet.apply(self)
+                        self._update_paint_state()
                         await self._dispatch_message(events.Mount())
                         self.check_idle()
                     finally:
@@ -3686,15 +3205,8 @@ class App(Generic[ReturnType], DOMNode):
                         self._is_mounted = True
 
                     Reactive._initialize_object(self)
-
-                    if self.screen is not default_screen:
-                        self.stylesheet.apply(default_screen)
-
-                    await self.animator.start()
-
-                except Exception:
-                    await self.animator.stop()
-                    raise
+                    if self._desired_tick_interval is not None:
+                        self._schedule_tick_wakeup(self._desired_tick_interval)
 
                 finally:
                     self._running = True
@@ -3711,10 +3223,10 @@ class App(Generic[ReturnType], DOMNode):
             finally:
                 self.workers.cancel_all()
                 self._running = False
-                try:
-                    await self.animator.stop()
-                finally:
-                    await Timer._stop_all(self._timers)
+                if self._tick_timer is not None:
+                    self._tick_timer.stop()
+                    self._tick_timer = None
+                await Timer._stop_all(self._timers)
 
         if not await app_prelude():
             return
@@ -3822,13 +3334,13 @@ class App(Generic[ReturnType], DOMNode):
             return
         try:
             async with self.screen.batch():
-                await self.screen.query("*").exclude(".-textual-system").remove()
+                await self.screen.query(Widget).exclude_system().remove()
                 await self.screen.mount_all(await compose_async(self))
         except ScreenStackError:
             pass
 
     def _register_child(
-        self, parent: DOMNode, child: Widget, before: int | None, after: int | None
+        self, parent: Entity, child: Widget, before: int | None, after: int | None
     ) -> None:
         """Register a widget as a child of another.
 
@@ -3874,7 +3386,7 @@ class App(Generic[ReturnType], DOMNode):
 
     def _register(
         self,
-        parent: DOMNode,
+        parent: Entity,
         *widgets: Widget,
         before: int | None = None,
         after: int | None = None,
@@ -3908,7 +3420,7 @@ class App(Generic[ReturnType], DOMNode):
             widget_list = widgets
 
         def register(
-            parent: DOMNode,
+            parent: Entity,
             widgets: Iterable[Widget],
             before: int | None,
             after: int | None,
@@ -3933,9 +3445,8 @@ class App(Generic[ReturnType], DOMNode):
         # The registration sequence keeps descendants before their parent,
         # as required by the original notification / message-start lifetime.
         new_widgets = register(parent, widget_list, before, after)
-        apply_stylesheet = self.stylesheet.apply
         for widget in reversed(new_widgets):
-            apply_stylesheet(widget, cache=cache)
+            widget._update_paint_state()
         for widget in new_widgets:
             # Initial styles precede Mount; constructor edits must not call
             # subclass hooks on an incomplete widget. Registration publishes
@@ -4068,27 +3579,6 @@ class App(Generic[ReturnType], DOMNode):
         self.check_idle()
         return self
 
-    def refresh_css(self, animate: bool = True) -> None:
-        """Refresh CSS.
-
-        Args:
-            animate: Also execute CSS animations.
-        """
-        stylesheet = self.app.stylesheet
-        stylesheet.set_variables(self.get_css_variables())
-        stylesheet.reparse()
-        stylesheet.update(self.app, animate=animate)
-        try:
-            if self.screen.is_mounted:
-                self.screen._refresh_layout(self.size)
-        except ScreenError:
-            pass
-        # The other screens in the stack will need to know about some style
-        # changes, as a final pass let's check in on every screen that isn't
-        # the current one and update them too.
-        for screen in self.screen_stack:
-            if screen != self.screen:
-                stylesheet.update(screen, animate=animate)
 
     def _display(self, screen: Screen, renderable: RenderableType | None) -> None:
         """Display a renderable within a sync.
@@ -4164,14 +3654,18 @@ class App(Generic[ReturnType], DOMNode):
                 finally:
                     self._end_update()
 
+                screen.swapchain.begin_frame()
                 self._driver.flush()
+                screen.swapchain.notify_dispatched(self._driver.call_after_flush)
 
                 if isinstance(renderable, CompositorUpdate):
                     renderable.admit()
             elif (self._running and not self._closed and self.is_headless
                   and self._driver is not None and isinstance(renderable, CompositorUpdate)):
                 # HeadlessDriver owns logical publication without terminal IO.
+                screen.swapchain.begin_frame()
                 renderable.admit()
+                screen.swapchain.complete_presentation()
 
         finally:
             self.post_display_hook()
@@ -4303,7 +3797,7 @@ class App(Generic[ReturnType], DOMNode):
         self.refresh_bindings()
 
     def handle_bindings_clash(
-        self, clashed_bindings: set[Binding], node: DOMNode
+        self, clashed_bindings: set[Binding], node: Entity
     ) -> None:
         """Handle a clash between bindings.
 
@@ -4349,7 +3843,77 @@ class App(Generic[ReturnType], DOMNode):
         if isinstance(event, events.Compose):
             await self._init_mode(self._current_mode)
             await super().on_event(event)
+        elif isinstance(event, events.Resize) and not event.is_forwarded:
+            self.subtick_inputs.record(
+                ViewportResizeCommand(
+                    ingress_ns=self.tick_clock.now_ns,
+                    size=event.size,
+                    pixel_size=event.pixel_size,
+                )
+            )
+            await super().on_event(event)
         elif isinstance(event, events.InputEvent) and not event.is_forwarded:
+            ingress_ns = self.tick_clock.now_ns
+            if isinstance(event, events.Key):
+                self.subtick_inputs.record(
+                    KeyCommand(ingress_ns=ingress_ns, key=event.key, character=event.character)
+                )
+            elif isinstance(event, events.Paste):
+                self.subtick_inputs.record(PasteCommand(ingress_ns=ingress_ns, text=event.text))
+            elif isinstance(event, events.MouseMove):
+                self.subtick_inputs.record(
+                    PointerMoveCommand(
+                        ingress_ns=ingress_ns,
+                        x=event.screen_x,
+                        y=event.screen_y,
+                        delta_x=event.delta_x,
+                        delta_y=event.delta_y,
+                        button=event.button,
+                        shift=event.shift,
+                        meta=event.meta,
+                        ctrl=event.ctrl,
+                    )
+                )
+            elif isinstance(event, (events.MouseDown, events.MouseUp)):
+                self.subtick_inputs.record(
+                    PointerButtonCommand(
+                        ingress_ns=ingress_ns,
+                        action=(
+                            PointerAction.DOWN
+                            if isinstance(event, events.MouseDown)
+                            else PointerAction.UP
+                        ),
+                        x=event.screen_x,
+                        y=event.screen_y,
+                        button=event.button,
+                        shift=event.shift,
+                        meta=event.meta,
+                        ctrl=event.ctrl,
+                    )
+                )
+            elif isinstance(
+                event,
+                (
+                    events.MouseScrollDown,
+                    events.MouseScrollUp,
+                    events.MouseScrollLeft,
+                    events.MouseScrollRight,
+                ),
+            ):
+                dx = -1 if isinstance(event, events.MouseScrollLeft) else (1 if isinstance(event, events.MouseScrollRight) else 0)
+                dy = -1 if isinstance(event, events.MouseScrollUp) else (1 if isinstance(event, events.MouseScrollDown) else 0)
+                self.subtick_inputs.record(
+                    WheelCommand(
+                        ingress_ns=ingress_ns,
+                        x=event.screen_x,
+                        y=event.screen_y,
+                        delta_x=dx,
+                        delta_y=dy,
+                        shift=event.shift,
+                        meta=event.meta,
+                        ctrl=event.ctrl,
+                    )
+                )
             if not self.app_focus and isinstance(event, (events.Key, events.MouseDown)):
                 self.app_focus = True
             if isinstance(event, events.Paste):
@@ -4468,9 +4032,9 @@ class App(Generic[ReturnType], DOMNode):
     def _parse_action(
         self,
         action: str | ActionParseResult,
-        default_namespace: DOMNode,
-        namespaces: Mapping[str, DOMNode] | None = None,
-    ) -> tuple[DOMNode, str, tuple[object, ...]]:
+        default_namespace: Entity,
+        namespaces: Mapping[str, Entity] | None = None,
+    ) -> tuple[Entity, str, tuple[object, ...]]:
         """Parse an action.
 
         Args:
@@ -4489,7 +4053,7 @@ class App(Generic[ReturnType], DOMNode):
         else:
             destination, action_name, params = actions.parse(action)
 
-        action_target: DOMNode | None = (
+        action_target: Entity | None = (
             None if namespaces is None else namespaces.get(destination)
         )
         if destination and action_target is None:
@@ -4505,7 +4069,7 @@ class App(Generic[ReturnType], DOMNode):
         )
 
     def _check_action_state(
-        self, action: str, default_namespace: DOMNode
+        self, action: str, default_namespace: Entity
     ) -> bool | None:
         """Check if an action is enabled.
 
@@ -4524,8 +4088,8 @@ class App(Generic[ReturnType], DOMNode):
     async def run_action(
         self,
         action: str | ActionParseResult,
-        default_namespace: DOMNode | None = None,
-        namespaces: Mapping[str, DOMNode] | None = None,
+        default_namespace: Entity | None = None,
+        namespaces: Mapping[str, Entity] | None = None,
     ) -> bool:
         """Perform an [action](/guide/actions).
 
@@ -4549,7 +4113,7 @@ class App(Generic[ReturnType], DOMNode):
             return False
 
     async def _dispatch_action(
-        self, namespace: DOMNode, action_name: str, params: Any
+        self, namespace: Entity, action_name: str, params: Any
     ) -> bool:
         """Dispatch an action to an action method.
 
@@ -4590,7 +4154,7 @@ class App(Generic[ReturnType], DOMNode):
         return False
 
     async def _broker_event(
-        self, event_name: str, event: events.Event, default_namespace: DOMNode
+        self, event_name: str, event: events.Event, default_namespace: Entity
     ) -> bool:
         """Allow the app an opportunity to dispatch events to action system.
 
@@ -4661,7 +4225,6 @@ class App(Generic[ReturnType], DOMNode):
 
     def _watch_app_focus(self, focus: bool) -> None:
         """Respond to changes in app focus."""
-        self.stylesheet.update_app_focus(self.screen)
         if focus:
             # If we've got a last-focused widget, if it still has a screen,
             # and if the screen is still the current screen and if nothing
@@ -4691,11 +4254,6 @@ class App(Generic[ReturnType], DOMNode):
             # Remove focus for now.
             self.screen.set_focus(None)
 
-    @property
-    def _pseudo_classes_cache_key(self) -> tuple[int, ...]:
-        # App:focus/App:blur selectors affect descendant rule matches even
-        # when their own hover/focus/disabled state has not changed.
-        return (self.app_focus,)
 
     async def action_simulate_key(self, key: str) -> None:
         """An [action](/guide/actions) to simulate a key press.
@@ -4722,12 +4280,11 @@ class App(Generic[ReturnType], DOMNode):
             widget_id: ID of widget to focus.
         """
         try:
-            node = self.query(f"#{widget_id}").first()
+            node = self.screen.get_widget_by_id(widget_id)
         except NoMatches:
             pass
         else:
-            if isinstance(node, Widget):
-                self.set_focus(node)
+            self.set_focus(node)
 
     async def action_switch_screen(self, screen: str) -> None:
         """An [action](/guide/actions) to switch screens.
@@ -4766,31 +4323,6 @@ class App(Generic[ReturnType], DOMNode):
         except ScreenStackError:
             pass
 
-    async def action_add_class(self, selector: str, class_name: str) -> None:
-        """An [action](/guide/actions) to add a CSS class to the selected widget.
-
-        Args:
-            selector: Selects the widget to add the class to.
-            class_name: The class to add to the selected widget.
-        """
-        self.screen.query(selector).add_class(class_name)
-
-    async def action_remove_class(self, selector: str, class_name: str) -> None:
-        """An [action](/guide/actions) to remove a CSS class from the selected widget.
-
-        Args:
-            selector: Selects the widget to remove the class from.
-            class_name: The class to remove from  the selected widget."""
-        self.screen.query(selector).remove_class(class_name)
-
-    async def action_toggle_class(self, selector: str, class_name: str) -> None:
-        """An [action](/guide/actions) to toggle a CSS class on the selected widget.
-
-        Args:
-            selector: Selects the widget to toggle the class on.
-            class_name: The class to toggle on the selected widget.
-        """
-        self.screen.query(selector).toggle_class(class_name)
 
     def action_toggle_dark(self) -> None:
         """An [action](/guide/actions) to toggle the theme between textual-light
@@ -4809,18 +4341,6 @@ class App(Generic[ReturnType], DOMNode):
         """An [action](/guide/actions) to focus the previous widget."""
         self.screen.focus_previous()
 
-    def action_hide_help_panel(self) -> None:
-        """Hide the keys panel (if present)."""
-        self.screen.query("HelpPanel").remove()
-
-    def action_show_help_panel(self) -> None:
-        """Show the keys panel."""
-        from textual.widgets import HelpPanel
-
-        try:
-            self.screen.query_one(HelpPanel)
-        except NoMatches:
-            self.screen.mount(HelpPanel())
 
     def action_notify(
         self, message: str, title: str = "", severity: str = "information"

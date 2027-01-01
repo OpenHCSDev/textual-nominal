@@ -3,8 +3,8 @@ A version of `time.sleep` that is more accurate than the standard library (even 
 
 This should only be imported on Windows.
 """
-
 from __future__ import annotations
+
 
 import asyncio
 from time import sleep as time_sleep

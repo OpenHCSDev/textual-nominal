@@ -1,9 +1,0 @@
-
-Container {
-    align: center middle;
-}
-
-Label {
-    border: round $primary;
-    padding: 3;
-}

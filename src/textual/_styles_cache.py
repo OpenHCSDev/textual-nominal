@@ -16,7 +16,7 @@ from textual._segment_tools import apply_hatch, line_pad, line_trim, make_blank
 from textual.ansi_palette import AnsiPalette
 from textual.color import TRANSPARENT, Color
 from textual.box_model import Bordered
-from textual.css._style_properties import Edges
+from textual.engine.scalars import Edges
 from textual.constants import DEBUG
 from textual.content import Content
 from textual.filter import LineFilter
@@ -27,7 +27,6 @@ from textual.style import Style
 if TYPE_CHECKING:
     from typing_extensions import TypeAlias
 
-    from textual.css.styles import StylesBase
     from textual.widget import Widget
 
 RenderLineCallback: TypeAlias = Callable[[int], Strip]
@@ -58,32 +57,6 @@ class FramePaint(Bordered):
         return (self.paint_gutter, self.border, self.outline, self.hatch, self.tint,
                 self.text_opacity, self.border_title_align, self.border_subtitle_align)
 
-
-@rich.repr.auto(angular=True)
-@dataclass(frozen=True, slots=True)
-class PaintStyles(FramePaint):
-    """One render's reads of a widget's styles, shared by all of its lines.
-
-    Every line of a render paints with the same styles; reading the CSS
-    properties once per render rather than once per line.
-    """
-
-    paint_gutter: Spacing = field()
-    border: Edges = field()
-    outline: tuple
-    hatch: tuple | None
-    tint: Color
-    text_opacity: float
-    border_title_align: str
-    border_subtitle_align: str
-
-    @classmethod
-    def of(cls, styles: StylesBase) -> PaintStyles:
-        hatch = styles.hatch if styles.has_rule("hatch") and styles.hatch != "none" else None
-        gutter, border, outline = styles.gutter, styles.border, styles.outline
-        tint, text_opacity = styles.tint, styles.text_opacity
-        return cls(gutter, border, outline, hatch, tint, text_opacity,
-                   styles.border_title_align, styles.border_subtitle_align)
 
 def border_label(
     label: Content | None, background: Color, auto_color: bool, color: Color,
@@ -196,7 +169,7 @@ class StylesCache:
                 return lambda y: (
                     render_content(y) if y < content_size.height else Strip.blank(size.width, inner)
                 ).adjust_cell_length(size.width, inner)
-            app, styles = widget.app, widget.styles
+            app, styles = widget.app, widget.bound_material
             title = border_label(
                 widget._border_title, base_background, styles.auto_border_title_color,
                 styles.border_title_color, styles.border_title_background,
@@ -219,7 +192,7 @@ class StylesCache:
                 and hover_style._meta
                 and "@click" in hover_style.meta
             ):
-                link_style_hover = state.link_style(widget.styles, hover=True)
+                link_style_hover = state.link_style(widget.bound_material, hover=True)
                 if link_style_hover:
                     strips = [
                         strip.style_links(hover_style.link_id, link_style_hover)

@@ -4,8 +4,8 @@ Fuzzy matcher.
 This class is used by the [command palette](/guide/command_palette) to match search terms.
 
 """
-
 from __future__ import annotations
+
 
 from functools import lru_cache
 from operator import itemgetter

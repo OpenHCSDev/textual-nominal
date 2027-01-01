@@ -4,8 +4,8 @@ The root Textual module.
 Exposes some commonly used symbols.
 
 """
-
 from __future__ import annotations
+
 
 import inspect
 import weakref
@@ -16,8 +16,6 @@ import rich.repr
 from textual import constants
 from textual._context import active_app
 from textual._log import LogGroup, LogVerbosity
-from textual._on import on
-from textual._work_decorator import work
 
 if TYPE_CHECKING:
     from typing_extensions import TypeAlias
@@ -38,7 +36,7 @@ if TYPE_CHECKING:
 
     from textual.app import App as _App
 
-    __version__ = version("textual")
+    __version__ = version("textual-nominal")
     """The version of Textual."""
 
 else:
@@ -48,7 +46,7 @@ else:
         if name == "__version__":
             from importlib.metadata import version
 
-            return version("textual")
+            return version("textual-nominal")
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -205,3 +203,6 @@ Example:
 
 
 """
+
+from textual._on import on
+from textual._work_decorator import work

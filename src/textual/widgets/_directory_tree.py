@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 import asyncio
 from asyncio import Queue
@@ -39,12 +87,7 @@ class DirectoryTree(Tree[DirEntry]):
     ICON_FILE = "📄 "
     """Unicode 'icon' to represent a file."""
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "directory-tree--extension",
-        "directory-tree--file",
-        "directory-tree--folder",
-        "directory-tree--hidden",
-    }
+    part_materials = {'directory-tree--extension': Material(emphasis=ITALIC_STYLE), 'directory-tree--file': EMPTY_MATERIAL, 'directory-tree--folder': Material(emphasis=BOLD_STYLE), 'directory-tree--hidden': Material(ink=TRANSPARENT, emphasis=DIM_STYLE), 'tree--guides': EMPTY_MATERIAL}
     """
     | Class | Description |
     | :- | :- |
@@ -56,44 +99,6 @@ class DirectoryTree(Tree[DirEntry]):
     See also the [component classes for `Tree`][textual.widgets.Tree.COMPONENT_CLASSES].
     """
 
-    DEFAULT_CSS = """
-    DirectoryTree {
-        
-        & > .directory-tree--folder {
-            text-style: bold;
-        }
-
-        & > .directory-tree--extension {
-            text-style: italic;
-        }
-
-        & > .directory-tree--hidden {
-            text-style: dim;
-        }
-
-        &:ansi {
-        
-            & > .tree--guides {
-               color: ansi_bright_black;              
-            }
-        
-            & > .directory-tree--folder {
-                text-style: bold;
-            }
-
-            & > .directory-tree--extension {
-                text-style: italic;
-            }
-
-            & > .directory-tree--hidden {
-                color: ansi_default;
-                text-style: dim;
-            }
-        }
-
-    }
-
-    """
 
     PATH: Callable[[str | Path], Path] = Path
     """Callable that returns a fresh path object."""
@@ -162,7 +167,7 @@ class DirectoryTree(Tree[DirEntry]):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialise the directory tree.
@@ -180,7 +185,7 @@ class DirectoryTree(Tree[DirEntry]):
             data=DirEntry(self.PATH(path)),
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         self.path = path

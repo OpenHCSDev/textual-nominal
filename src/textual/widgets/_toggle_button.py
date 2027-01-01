@@ -2,8 +2,56 @@
 
 In particular it provides `Checkbox`, `RadioButton` and `RadioSet`.
 """
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._activation import PrimaryActivation
 
@@ -41,10 +89,14 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
     | enter, space | Toggle the value. |
     """
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "toggle--button",
-        "toggle--label",
-    }
+    hull_width = AUTO
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_line_wrap = 'nowrap'
+    hull_line_overflow = 'ellipsis'
+    hull_pointer = 'pointer'
+    material = Material(surface=SurfaceColour, border=BorderSpec.uniform('tall', BlurredBorderColour))
+    focus_material = Material(border=BorderSpec.uniform('tall', BorderColour))
+    part_materials = {'toggle--button': Material(surface=PanelColour, ink=ForegroundColour, emphasis=BOLD_STYLE + DIM_STYLE), 'toggle--label': Material(surface=BlockHoverBackgroundColour, ink=BlockCursorForegroundColour)}
     """
     | Class | Description |
     | :- | :- |
@@ -52,71 +104,6 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
     | `toggle--label` | Targets the text label of the toggle button. |
     """
 
-    DEFAULT_CSS = """
-    ToggleButton {
-        width: auto;
-        border: tall $border-blurred;
-        padding: 0 1;
-        background: $surface;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-        pointer: pointer;
-
-        &:ansi {
-            background: ansi_default;
-            & > .toggle--button {
-                background: $ansi-background;
-                color: $ansi-foreground;
-                text-style: dim;
-            }
-            &.-on > .toggle--button {
-                color: $accent;
-                background: $ansi-background;
-                text-style: bold not dim;
-            }
-        }
-        
-        &.-textual-compact {
-            border: none !important;
-            padding: 0;
-            &:focus {
-                border: tall $border;
-                background-tint: $foreground 5%;
-                & > .toggle--label {
-                    color: $block-cursor-foreground;
-                    background: $block-cursor-background;
-                    text-style: $block-cursor-text-style;
-                }
-            }
-        }
-
-        & > .toggle--button {
-            color: $panel-darken-2;
-            background: $panel;
-        }
-
-        &.-on > .toggle--button {
-            color: $text-success;
-            background: $panel;
-        }
-
-        &:focus {       
-            border: tall $border;            
-            background-tint: $foreground 5%;     
-     
-            & > .toggle--label {                         
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;       
-                text-style: $block-cursor-text-style;                
-            }
-        }
-        &:blur:hover {
-            & > .toggle--label {
-                background: $block-hover-background;
-            }
-        }
-    }
-    """
 
     BUTTON_LEFT: str = "▐"
     """The character used for the left side of the toggle button."""
@@ -130,7 +117,7 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
     value: reactive[bool] = reactive(False, init=False)
     """The value of the button. `True` for on, `False` for off."""
 
-    compact: reactive[bool] = reactive(False, toggle_class="-textual-compact")
+    compact: reactive[bool] = reactive(False)
     """Enable compact display?"""
 
     def __init__(
@@ -141,7 +128,7 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
         tooltip: RenderableType | None = None,
         compact: bool = False,
@@ -159,7 +146,7 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
             tooltip: RenderableType | None = None,
             compact: Show a compact button.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self._button_first = button_first
         # NOTE: Don't send a Changed message in response to the initial set.
         with self.prevent(self.Changed):
@@ -287,5 +274,5 @@ class ToggleButton(PrimaryActivation, Static, can_focus=True):
         `value` has become `True`, or it is removed if it has become
         `False`. Subsequently a related `Changed` event will be posted.
         """
-        self.set_class(self.value, "-on")
+        self.refresh_paint()
         self.post_message(self.Changed(self, self.value))

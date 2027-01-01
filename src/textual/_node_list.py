@@ -10,7 +10,7 @@ import rich.repr
 if TYPE_CHECKING:
     from _typeshed import SupportsRichComparison
 
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.widget import Widget
 
 
@@ -34,7 +34,7 @@ class NodeList(Sequence["Widget"]):
     Although named a list, widgets may appear only once, making them more like a set.
     """
 
-    def __init__(self, parent: DOMNode | None = None) -> None:
+    def __init__(self, parent: Entity | None = None) -> None:
         """Initialize a node list.
 
         Args:
@@ -87,8 +87,6 @@ class NodeList(Sequence["Widget"]):
         self._updates += 1
         self._descendant_count += descendant_delta
         node = None if self._parent is None else self._parent()
-        if node is not None:
-            node._query_one_cache.clear()
         while node is not None and (parent := node._parent) is not None:
             nodes = parent._nodes
             # A virtual widget may share a message parent without native
@@ -98,7 +96,6 @@ class NodeList(Sequence["Widget"]):
                 descendant_delta = 0
             nodes._descendant_count += descendant_delta
             nodes._updates += 1
-            parent._query_one_cache.clear()
             node = parent
 
     def _sort(

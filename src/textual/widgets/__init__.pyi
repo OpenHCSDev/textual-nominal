@@ -8,7 +8,6 @@ from ._digits import Digits as Digits
 from ._directory_tree import DirectoryTree as DirectoryTree
 from ._footer import Footer as Footer
 from ._header import Header as Header
-from ._help_panel import HelpPanel as HelpPanel
 from ._input import Input as Input
 from ._key_panel import KeyPanel as KeyPanel
 from ._label import Label as Label
@@ -21,7 +20,6 @@ from ._markdown import Markdown as Markdown
 from ._markdown import MarkdownViewer as MarkdownViewer
 from ._masked_input import MaskedInput as MaskedInput
 from ._option_list import OptionList as OptionList
-from ._placeholder import Placeholder as Placeholder
 from ._pretty import Pretty as Pretty
 from ._progress_bar import ProgressBar as ProgressBar
 from ._radio_button import RadioButton as RadioButton
@@ -41,4 +39,3 @@ from ._text_area import TextArea as TextArea
 from ._prepared_text_area import PreparedTextArea as PreparedTextArea
 from ._tooltip import Tooltip as Tooltip
 from ._tree import Tree as Tree
-from ._welcome import Welcome as Welcome

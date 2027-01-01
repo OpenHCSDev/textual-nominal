@@ -4,8 +4,8 @@ Signals are a simple pub-sub mechanism.
 DOMNodes can subscribe to a signal, which will invoke a callback when the signal is published.
 
 """
-
 from __future__ import annotations
+
 
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, TypeVar, Union
 from weakref import WeakKeyDictionary, ref
@@ -15,7 +15,7 @@ import rich.repr
 from textual import log
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
 
 SignalT = TypeVar("SignalT")
 
@@ -32,7 +32,7 @@ class SignalError(Exception):
 class Signal(Generic[SignalT]):
     """A signal that a widget may subscribe to, in order to invoke callbacks when an associated event occurs."""
 
-    def __init__(self, owner: DOMNode, name: str) -> None:
+    def __init__(self, owner: Entity, name: str) -> None:
         """Initialize a signal.
 
         Args:
@@ -42,7 +42,7 @@ class Signal(Generic[SignalT]):
         self._owner = ref(owner)
         self._name = name
         self._subscriptions: WeakKeyDictionary[
-            DOMNode, list[SignalCallbackType[SignalT]]
+            Entity, list[SignalCallbackType[SignalT]]
         ] = WeakKeyDictionary()
 
     def __rich_repr__(self) -> rich.repr.Result:
@@ -51,13 +51,13 @@ class Signal(Generic[SignalT]):
         yield "subscriptions", list(self._subscriptions.keys())
 
     @property
-    def owner(self) -> DOMNode | None:
+    def owner(self) -> Entity | None:
         """The owner of this Signal, or `None` if there is no owner."""
         return self._owner()
 
     def subscribe(
         self,
-        node: DOMNode,
+        node: Entity,
         callback: SignalCallbackType[SignalT],
         immediate: bool = False,
     ) -> None:
@@ -95,7 +95,7 @@ class Signal(Generic[SignalT]):
         callbacks.append(signal_callback)
         node._register_signal_subscription(self)
 
-    def unsubscribe(self, node: DOMNode) -> None:
+    def unsubscribe(self, node: Entity) -> None:
         """Unsubscribe a node from this signal.
 
         Args:

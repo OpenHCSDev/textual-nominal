@@ -8,7 +8,7 @@ from textual.color import Color, TRANSPARENT
 from textual.style import Style as VisualStyle
 
 if TYPE_CHECKING:
-    from textual.css.native import Component
+    from textual.engine.material import BoundMaterial, SurfacePart as Component
 
 
 class PaintLayer:
@@ -167,7 +167,7 @@ class PaintNode:
 
     @property
     def paint_layer(self) -> PaintLayer:
-        return self.styles
+        return self.bound_material
 
     @property
     def text_style(self) -> Style:
@@ -195,11 +195,11 @@ class PaintNode:
 
     @property
     def link_style(self) -> Style:
-        return self._paint_state.link_style(self.styles)
+        return self._paint_state.link_style(self.bound_material)
 
     @property
     def link_style_hover(self) -> Style:
-        return self._paint_state.link_style(self.styles, hover=True)
+        return self._paint_state.link_style(self.bound_material, hover=True)
 
     @property
     def visual_style(self) -> VisualStyle:

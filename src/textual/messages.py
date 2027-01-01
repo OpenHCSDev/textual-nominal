@@ -11,7 +11,7 @@ from textual.geometry import Region
 from textual.message import Message
 
 if TYPE_CHECKING:
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.driver import Driver
     from textual.widget import Widget
 
@@ -98,7 +98,7 @@ class Layout(Message, verbose=True):
         # That handler must not become the sender and stop the request bubbling.
         self.set_sender(widget)
 
-    def ancestors(self) -> Iterator[DOMNode]:
+    def ancestors(self) -> Iterator[Entity]:
         """A changed outer box must be placed by its parent."""
         return self.widget.walk_ancestors()
 
@@ -110,7 +110,7 @@ class Layout(Message, verbose=True):
 class LayoutChildren(Layout, verbose=True):
     """Rearrange content, propagating outward only through automatic sizes."""
 
-    def ancestors(self) -> Iterator[DOMNode]:
+    def ancestors(self) -> Iterator[Entity]:
         return self.widget.walk_ancestors(with_self=True)
 
 

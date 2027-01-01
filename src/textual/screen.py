@@ -5,8 +5,8 @@ This module contains the `Screen` class and related objects.
 The `Screen` class is a special widget which represents the content in the terminal. See [Screens](/guide/screens/) for details.
 
 """
-
 from __future__ import annotations
+
 
 import asyncio
 from weakref import WeakSet
@@ -40,22 +40,25 @@ from textual.layouts.vertical import VerticalLayout
 from textual._arrange import arrange
 from textual._compositor import ScrolledGeometry, Compositor, MapGeometry, StepDeadline, run_steps
 from textual._context import active_message_pump
-from textual._path import (
-    CSSPathType,
-    _css_path_type_as_list,
-    _make_path_object_relative,
-)
+
 from textual._time import after_input
 from textual._types import CallbackType
 from textual.actions import SkipAction
 from textual.await_complete import AwaitComplete
 from textual.binding import ActiveBinding, Binding, BindingsMap
 from textual.command_source import CommandSource
-from textual.css.match import match
-from textual.css.parse import parse_selectors
-from textual.css.query import NoMatches, QueryType
-from textual.css.styles import PointerShape
-from textual.dom import DOMNode
+from ui_theme.scheme import (
+    BackgroundColour,
+    ScreenSelectionBackgroundColour,
+    ScreenSelectionForegroundColour,
+)
+
+from textual.engine.entity import Entity
+from textual.engine.hull import VerticalViewport
+from textual.engine.material import BackgroundTone, Material
+from textual.engine.query import NoMatches, QueryTarget
+from textual.engine.scalars import PointerShape
+from textual.engine.swapchain import FrameSwapchain
 from textual.document._editing import EditingMode
 from textual.errors import NoWidget
 from textual.geometry import Offset, Region, Size
@@ -179,6 +182,9 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
     """The base class for screens."""
 
     DEFAULT_LAYOUT = VerticalLayout
+    hull_overflow_x = "hidden"
+    hull_overflow_y = "auto"
+    material = BackgroundTone.material
 
     @property
     def key_mode(self) -> type[EditingMode]:
@@ -191,61 +197,15 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         focused = self.focused
         return focused.key_mode_label if focused is not None else self.key_mode_label
 
-    AUTO_FOCUS: ClassVar[str | None] = None
-    """A selector to determine what to focus automatically when the screen is activated.
+    AUTO_FOCUS: ClassVar[type[Widget] | None] = None
+    """Nominal Widget type to focus automatically when activated (`None` inherits App.AUTO_FOCUS)."""
 
-    The widget focused is the first that matches the given [CSS selector](/guide/queries/#query-selectors).
-    Set to `None` to inherit the value from the screen's app.
-    Set to `""` to disable auto focus.
-    """
-
-    CSS: ClassVar[str] = ""
-    """Inline CSS, useful for quick scripts. Rules here take priority over CSS_PATH.
-
-    Note:
-        This CSS applies to the whole app.
-    """
-    CSS_PATH: ClassVar[CSSPathType | None] = None
-    """File paths to load CSS from.
-
-    Note:
-        This CSS applies to the whole app.
-    """
-
-    COMPONENT_CLASSES = {"screen--selection"}
-
-    DEFAULT_CSS = """
-    Screen {
-        overflow-y: auto;
-        background: $background;        
-        
-        &:inline {
-            height: auto;
-            min-height: 1;
-            border-top: tall $background;
-            border-bottom: tall $background;
-        }
-        & > .screen--selection {
-            background: $screen-selection-background;
-            color: $screen-selection-foreground;           
-        }
-        &:ansi {
-            background: ansi_default;
-            color: ansi_default;
-            &.-screen-suspended {
-                text-style: dim;
-                ScrollBar {
-                    text-style: not dim;
-                }
-            }
-            &:inline {
-                border-top: tall $ansi-background;
-                border-bottom: tall $ansi-background;
-            }
-        }
+    part_materials = {
+        "screen--selection": Material(
+            surface=ScreenSelectionBackgroundColour,
+            ink=ScreenSelectionForegroundColour,
+        ),
     }
-    
-    """
 
     TITLE: ClassVar[str | None] = None
     """A class variable to set the *default* title for the screen.
@@ -263,10 +223,6 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
     you can set the [sub_title][textual.screen.Screen.sub_title] attribute.
     """
 
-    HORIZONTAL_BREAKPOINTS: ClassVar[list[tuple[int, str]] | None] = None
-    """Horizontal breakpoints, will override [App.HORIZONTAL_BREAKPOINTS][textual.app.App.HORIZONTAL_BREAKPOINTS] if not `None`."""
-    VERTICAL_BREAKPOINTS: ClassVar[list[tuple[int, str]] | None] = None
-    """Vertical breakpoints, will override [App.VERTICAL_BREAKPOINTS][textual.app.App.VERTICAL_BREAKPOINTS] if not `None`."""
 
     focused: Reactive[Widget | None] = Reactive(None, repaint=False)
     """The focused [widget][textual.widget.Widget] or `None` for no focus.
@@ -283,7 +239,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
 
     Should be a set of [`command.Provider`][textual.command.Provider] classes (any `CommandSource`).
     """
-    ALLOW_IN_MAXIMIZED_VIEW: ClassVar[str | None] = None
+    ALLOW_IN_MAXIMIZED_VIEW: ClassVar[type[Widget] | None] = None
     """A selector for the widgets (direct children of Screen) that are allowed in the maximized view (in addition to maximized widget). Or
     `None` to default to [App.ALLOW_IN_MAXIMIZED_VIEW][textual.app.App.ALLOW_IN_MAXIMIZED_VIEW]"""
 
@@ -318,18 +274,11 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         self,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
     ) -> None:
-        """
-        Initialize the screen.
-
-        Args:
-            name: The name of the screen.
-            id: The ID of the screen in the DOM.
-            classes: The CSS classes for the screen.
-        """
+        """Initialize the viewport scene."""
         self._modal = False
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
+        self.swapchain = FrameSwapchain()
         self._compositor = Compositor(max_subtree_geometry_entries=self.SUBTREE_GEOMETRY_CACHE_ENTRIES)
         self._dirty_widgets: set[Widget] = set()
         self._selection_update_pending = False
@@ -340,15 +289,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         self._tooltip_widget: Widget | None = None
         self._tooltip_timer: Timer | None = None
 
-        css_paths = [
-            _make_path_object_relative(css_path, self)
-            for css_path in (
-                _css_path_type_as_list(self.CSS_PATH)
-                if self.CSS_PATH is not None
-                else []
-            )
-        ]
-        self.css_path = css_paths
+
 
         self.title = self.TITLE
         self.sub_title = self.SUB_TITLE
@@ -366,9 +307,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         )
         """A signal published when text selection has started."""
 
-        self._pending_styles: WeakSet[DOMNode] = WeakSet()
-
-        self._layout_widgets: dict[DOMNode, set[Widget]] = {}
+        self._layout_widgets: dict[Entity, set[Widget]] = {}
         """Widgets whose layout may have changed."""
 
         self._scrolled_widgets: set[Widget] = set()
@@ -494,15 +433,9 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
     def _watch_maximized(
         self, previously_maximized: Widget | None, maximized: Widget | None
     ) -> None:
-        # The screen gets a `-maximized-view` class if there is a maximized widget
-        # The widget gets a `-maximized` class if it is maximized
-        self.set_class(maximized is not None, "-maximized-view")
-        if previously_maximized is not None:
-            previously_maximized.remove_class("-maximized")
-        if maximized is not None:
-            maximized.add_class("-maximized")
+        self.refresh(layout=True)
 
-    def binding_scopes(self) -> Iterable[tuple[DOMNode, BindingsMap]]:
+    def binding_scopes(self) -> Iterable[tuple[Entity, BindingsMap]]:
         """Additional semantic key owners, behind the focused native chain."""
         return ()
 
@@ -512,14 +445,14 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         return self.focused is None or self.focused.allows_application_commands
 
     @property
-    def _binding_chain(self) -> list[tuple[DOMNode, BindingsMap]]:
+    def _binding_chain(self) -> list[tuple[Entity, BindingsMap]]:
         """Binding chain from this screen."""
 
         focused = self.focused
         if focused is not None and focused.loading:
             focused = None
 
-        namespace_bindings: list[tuple[DOMNode, BindingsMap]]
+        namespace_bindings: list[tuple[Entity, BindingsMap]]
         if focused is None:
             namespace_bindings = [
                 (self, self.binding_map(self.binding_mode)),
@@ -538,7 +471,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         )
 
         # Consume into a projection; node/mode declarations are not a scratch map.
-        filter_namespaces: list[DOMNode] = []
+        filter_namespaces: list[Entity] = []
         for index, (namespace, bindings_map) in enumerate(namespace_bindings):
             namespace_bindings[index] = (namespace, BindingsMap.from_keys({
                 key: bindings for key, bindings in bindings_map.key_to_bindings.items()
@@ -557,7 +490,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         return namespace_bindings
 
     @property
-    def _modal_binding_chain(self) -> list[tuple[DOMNode, BindingsMap]]:
+    def _modal_binding_chain(self) -> list[tuple[Entity, BindingsMap]]:
         """The binding chain, ignoring everything before the last modal."""
         binding_chain = self._binding_chain
         for index, (node, _bindings) in enumerate(binding_chain, 1):
@@ -639,11 +572,13 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         if cached_result is not None:
             return cached_result
 
+        from textual.widgets._footer import Footer
+
         allow_in_maximized_view = (
             self.app.ALLOW_IN_MAXIMIZED_VIEW
             if self.ALLOW_IN_MAXIMIZED_VIEW is None
             else self.ALLOW_IN_MAXIMIZED_VIEW
-        )
+        ) or Footer
 
         def get_maximize_widgets(maximized: Widget) -> list[Widget]:
             """Get widgets to display in maximized view.
@@ -653,10 +588,15 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
 
             """
             # De-duplicate with a set
+            allowed_children = (
+                [c for c in self.children if isinstance(c, allow_in_maximized_view)]
+                if isinstance(allow_in_maximized_view, type)
+                else []
+            )
             widgets = {
                 maximized,
-                *self.query_children(allow_in_maximized_view),
-                *self.query_children(".-textual-system"),
+                *allowed_children,
+                *(c for c in self.children if c.is_system_overlay),
             }
             # Restore order of widgets.
             maximize_widgets = [widget for widget in self.children if widget in widgets]
@@ -723,7 +663,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
                 if node.loading:
                     pointer_shape = "wait"
                     break
-                if (pointer_shape := node.styles.pointer) != "default":
+                if (pointer_shape := node.pointer) != "default":
                     break
 
         self._pointer_shape = pointer_shape
@@ -828,7 +768,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         except NoWidget:
             return None
 
-        if widget.has_class("-textual-system") or widget.loading:
+        if widget.is_system_overlay or widget.loading:
             # Clicking Textual system widgets should not focus anything
             return None
 
@@ -891,7 +831,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         select_all = SELECT_ALL
         self.selections = {
             widget: select_all,
-            **{child: select_all for child in widget.query("*")},
+            **{child: select_all for child in widget.query(Widget)},
         }
 
     @property
@@ -929,11 +869,8 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
             else:
                 if node._check_disabled():
                     continue
-                node_styles_visibility = node.styles.get_rule("visibility")
                 node_is_visible = (
-                    node_styles_visibility != "hidden"
-                    if node_styles_visibility
-                    else parent_visibility  # Inherit visibility if the style is unset.
+                    node.visible if node.has_explicit_visibility else parent_visibility
                 )
                 if node.is_container and node.allow_focus_children():
                     branches[node] = tuple(node.displayed_children)
@@ -978,60 +915,34 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         return widgets
 
     def _move_focus(
-        self, direction: int = 0, selector: str | type[QueryType] = "*"
+        self, direction: int = 0, selector: type[Widget] = Widget
     ) -> Widget | None:
-        """Move the focus in the given direction.
-
-        If no widget is currently focused, this will focus the first focusable widget.
-        If no focusable widget matches the given CSS selector, focus is set to `None`.
-
-        Args:
-            direction: 1 to move forward, -1 to move backward, or
-                0 to keep the current focus.
-            selector: CSS selector to filter
-                what nodes can be focused.
-
-        Returns:
-            Newly focused widget, or None for no focus. If the return
-                is not `None`, then it is guaranteed that the widget returned matches
-                the CSS selectors given in the argument.
-        """
-
-        if not isinstance(selector, str):
-            selector = selector.__name__
-        selector_set = parse_selectors(selector)
+        """Move the focus in the given direction across focusable widgets matching `selector`."""
         focus_chain = self.focus_chain
 
-        # If a widget is maximized we want to limit the focus chain to the visible widgets
         if self.maximized is not None:
             focusable = set(self.maximized.walk_children(with_self=True))
             focus_chain = [widget for widget in focus_chain if widget in focusable]
 
         filtered_focus_chain = (
-            node for node in focus_chain if match(selector_set, node)
+            node for node in focus_chain if isinstance(node, selector)
         )
 
         if not focus_chain:
-            # Nothing focusable, so nothing to do
             return self.focused
         if self.focused is None:
-            # Nothing currently focused, so focus the first one.
             to_focus = next(filtered_focus_chain, None)
             self.set_focus(to_focus)
             return self.focused
 
-        # Ensure focus will be in a node that matches the selectors.
-        if not direction and not match(selector_set, self.focused):
+        if not direction and not isinstance(self.focused, selector):
             direction = 1
 
         try:
-            # Find the index of the currently focused widget
             current_index = focus_chain.index(self.focused)
         except ValueError:
-            # Focused widget was removed in the interim, start again
             self.set_focus(next(filtered_focus_chain, None))
         else:
-            # Only move the focus if we are currently showing the focus
             if direction:
                 to_focus = None
                 chain_length = len(focus_chain)
@@ -1039,45 +950,19 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
                     node = focus_chain[
                         (current_index + direction * step) % chain_length
                     ]
-                    if match(selector_set, node):
+                    if isinstance(node, selector):
                         to_focus = node
                         break
                 self.set_focus(to_focus)
 
         return self.focused
 
-    def focus_next(self, selector: str | type[QueryType] = "*") -> Widget | None:
-        """Focus the next widget, optionally filtered by a CSS selector.
-
-        If no widget is currently focused, this will focus the first focusable widget.
-        If no focusable widget matches the given CSS selector, focus is set to `None`.
-
-        Args:
-            selector: CSS selector to filter
-                what nodes can be focused.
-
-        Returns:
-            Newly focused widget, or None for no focus. If the return
-                is not `None`, then it is guaranteed that the widget returned matches
-                the CSS selectors given in the argument.
-        """
+    def focus_next(self, selector: type[Widget] = Widget) -> Widget | None:
+        """Focus the next widget matching the nominal `Widget` subclass `selector`."""
         return self._move_focus(1, selector)
 
-    def focus_previous(self, selector: str | type[QueryType] = "*") -> Widget | None:
-        """Focus the previous widget, optionally filtered by a CSS selector.
-
-        If no widget is currently focused, this will focus the first focusable widget.
-        If no focusable widget matches the given CSS selector, focus is set to `None`.
-
-        Args:
-            selector: CSS selector to filter
-                what nodes can be focused.
-
-        Returns:
-            Newly focused widget, or None for no focus. If the return
-                is not `None`, then it is guaranteed that the widget returned matches
-                the CSS selectors given in the argument.
-        """
+    def focus_previous(self, selector: type[Widget] = Widget) -> Widget | None:
+        """Focus the previous widget matching the nominal `Widget` subclass `selector`."""
         return self._move_focus(-1, selector)
 
     def maximize(self, widget: Widget, container: bool = True) -> bool:
@@ -1156,19 +1041,14 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         """Action to remove focus (if set)."""
         self.set_focus(None)
 
-    async def action_focus(self, selector: str) -> None:
-        """An [action](/guide/actions) to focus the given widget.
-
-        Args:
-            selector: Selector of widget to focus (first match).
-        """
+    async def action_focus(self, widget_id: str) -> None:
+        """Focus the descendant widget matching `widget_id`."""
         try:
-            node = self.query(selector).first()
+            node = self.get_widget_by_id(widget_id)
         except NoMatches:
             pass
         else:
-            if isinstance(node, Widget):
-                self.set_focus(node)
+            self.set_focus(node)
 
     def _reset_focus(
         self, widget: Widget, avoiding: list[Widget] | None = None
@@ -1246,7 +1126,9 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         """
         entered = set(focused.walk_ancestors(with_self=True)) if focused is not None else set()
         exited = set(blurred.walk_ancestors(with_self=True)) if blurred is not None else set()
-        self.app.stylesheet.update_focus_within(entered ^ exited)
+        for node in entered ^ exited:
+            if isinstance(node, Widget):
+                node.refresh_paint()
 
     def set_focus(
         self,
@@ -1804,7 +1686,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         no layout produced.
         """
         layout_required = False
-        widget: DOMNode = message.widget
+        widget: Entity = message.widget
         if widget._pruning or widget._closed:
             return
         for ancestor in message.ancestors():
@@ -1903,38 +1785,13 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
 
     def _screen_resized(self, size: Size) -> None:
         """Called by App when the screen is resized."""
-        horizontal_breakpoints = self.horizontal_breakpoints
-
-        vertical_breakpoints = (
-            self.app.VERTICAL_BREAKPOINTS
-            if self.VERTICAL_BREAKPOINTS is None
-            else self.VERTICAL_BREAKPOINTS
-        ) or []
-
-        if horizontal_breakpoints or vertical_breakpoints:
-            width, height = self.app.size
-            breakpoints = {
-                breakpoint: False
-                for _, breakpoint in (horizontal_breakpoints + vertical_breakpoints)
-            }
-
-            for dimension, declarations in (
-                (width, horizontal_breakpoints), (height, vertical_breakpoints)
-            ):
-                if (active := self._get_breakpoint(dimension, declarations)) is not None:
-                    breakpoints[active[1]] = True
-
-            self.update_classes(breakpoints, animate=False)
-
         if self.stack_updates and self.is_attached:
             self._refresh_layout(size)
 
     @on(events.ScreenResume)
     def _on_screen_resume(self, event: events.ScreenResume) -> None:
         """Screen has resumed."""
-        if self.app.SUSPENDED_SCREEN_CLASS:
-            self.remove_class(self.app.SUSPENDED_SCREEN_CLASS)
-
+        self.swapchain.resume(self.refresh)
         self.stack_updates += 1
 
         self.app._refresh_notifications()
@@ -1943,9 +1800,6 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         self._update_auto_focus()
 
         if self.is_attached:
-
-            if event.refresh_styles:
-                self.app.stylesheet.update(self, animate=False, nodes=self._pending_styles)
             if self._size != size:
                 self._screen_resized(size)
             self.refresh()
@@ -1979,8 +1833,7 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
         # Releases now route to another Screen. Retain the copyable range,
         # but retire the press and its auto-scroll through the original owner.
         self._mouse_down_offset = None
-        if self.app.SUSPENDED_SCREEN_CLASS:
-            self.add_class(self.app.SUSPENDED_SCREEN_CLASS)
+        self.swapchain.suspend()
         self.app._set_mouse_over(None, None)
         self._clear_tooltip()
         self.stack_updates += 1
@@ -2031,29 +1884,6 @@ class Screen(HintHost, Generic[ScreenResultType], Widget):
     def _on_resize_screen(self, message: messages.ResizeScreen) -> None:
         self._screen_resized(self.app.size)
 
-    @property
-    def horizontal_breakpoints(self) -> list[tuple[int, str]]:
-        """Horizontal sizing declarations, using the screen override if supplied."""
-        return (
-            self.app.HORIZONTAL_BREAKPOINTS
-            if self.HORIZONTAL_BREAKPOINTS is None
-            else self.HORIZONTAL_BREAKPOINTS
-        ) or []
-
-    @property
-    def horizontal_breakpoint(self) -> int | None:
-        """The active viewport-width minimum, independent of its CSS class."""
-        active = self._get_breakpoint(self.app.size.width, self.horizontal_breakpoints)
-        return None if active is None else active[0]
-
-    def _get_breakpoint(
-        self, dimension: int, breakpoints: list[tuple[int, str]]
-    ) -> tuple[int, str] | None:
-        """Resolve a sizing declaration; CSS and native geometry share this rule."""
-        for breakpoint in sorted(breakpoints, reverse=True):
-            if dimension >= breakpoint[0]:
-                return breakpoint
-        return None
 
     def _update_tooltip(self, widget: Widget) -> None:
         """Update the content of the tooltip."""
@@ -2645,32 +2475,20 @@ _NATIVE_FOCUS_CHAIN = Screen.focus_chain
 
 @rich.repr.auto
 class ModalScreen(Screen[ScreenResultType]):
-    """A screen with bindings that take precedence over the App's key bindings.
+    """Modal scene overlaying and dimming the underlying viewport."""
 
-    The default styling of a modal screen will dim the screen underneath.
-    """
-
-    DEFAULT_CSS = """
-    ModalScreen {
-        overflow-y: auto;
-        background: $background 60%;
-        &:ansi {
-            background: transparent;                   
-        }
-    }
-    """
+    material = Material(surface=BackgroundColour, surface_alpha=0.6)
 
     def __init__(
         self,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
     ) -> None:
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
         self._modal = True
 
 
-class SystemModalScreen(ModalScreen[ScreenResultType], inherit_css=False):
+class SystemModalScreen(ModalScreen[ScreenResultType]):
     """A variant of `ModalScreen` for internal use.
 
     This version of `ModalScreen` allows us to build system-level screens;

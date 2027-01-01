@@ -1,6 +1,54 @@
 """Provides a pretty-printing widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Any
 
@@ -16,11 +64,7 @@ class Pretty(Widget):
     Used to pretty-print any object.
     """
 
-    DEFAULT_CSS = """
-    Pretty {
-        height: auto;
-    }
-    """
+    hull_height = AUTO
 
     def __init__(
         self,
@@ -28,7 +72,7 @@ class Pretty(Widget):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
     ) -> None:
         """Initialise the `Pretty` widget.
 
@@ -38,7 +82,7 @@ class Pretty(Widget):
             id: The ID of the pretty in the DOM.
             classes: The CSS classes of the pretty.
         """
-        super().__init__(name=name, id=id, classes=classes)
+        super().__init__(name=name, id=id)
         self.shrink = False
         self._pretty_renderable = PrettyRenderable(object)
 

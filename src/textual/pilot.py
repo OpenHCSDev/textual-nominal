@@ -5,8 +5,8 @@ This module contains the `Pilot` class used by [App.run_test][textual.app.App.ru
 See the guide on how to [test Textual apps](/guide/testing).
 
 """
-
 from __future__ import annotations
+
 
 import asyncio
 from typing import Any, Generic
@@ -413,6 +413,11 @@ class Pilot(Generic[ReturnType]):
             target_widget = screen
         elif isinstance(widget, Widget):
             target_widget = widget
+        elif isinstance(widget, str):
+            if widget.startswith("#"):
+                target_widget = screen.get_widget_by_id(widget[1:])
+            else:
+                raise TypeError(f"Pilot requires a Widget, nominal Widget subclass, or '#id', got {widget!r}")
         else:
             target_widget = screen.query_one(widget)
 
@@ -465,15 +470,17 @@ class Pilot(Generic[ReturnType]):
             await self._app._settle()
 
     async def wait_for_animation(self) -> None:
-        """Wait for any current animation to complete."""
-        await self._app.animator.wait_for_idle()
+        """Step deterministic TickClock simulations until all active tracks settle."""
+        while self._app.tick_clock.active_count:
+            await asyncio.sleep(self._app.frame_interval)
+            self._app.tick_clock.step()
+            await self._app._settle()
         await self._app._settle()
 
     async def wait_for_scheduled_animations(self) -> None:
-        """Wait for any current and scheduled animations to complete."""
+        """Settle queued messages and step all active TickClock tracks to completion."""
         await self._app._settle()
-        await self._app.animator.wait_until_complete()
-        await self._app._settle()
+        await self.wait_for_animation()
 
     async def exit(self, result: ReturnType) -> None:
         """Exit the app with the given result.

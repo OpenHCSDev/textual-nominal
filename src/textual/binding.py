@@ -4,8 +4,8 @@ This module contains the `Binding` class and related objects.
 
 See [bindings](/guide/input#bindings) in the guide for details.
 """
-
 from __future__ import annotations
+
 
 import dataclasses
 from dataclasses import dataclass, field
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from typing_extensions import TypeAlias
 
     from textual.app import App
-    from textual.dom import DOMNode
+    from textual.engine.entity import Entity
     from textual.events import Key
     from textual.widget import Widget
     from textual.widgets import TextArea
@@ -160,7 +160,7 @@ class Binding(KeyPreference):
         """
         return dataclasses.replace(self, key=key, key_display=key_display)
 
-    def state(self, app: App[Any], node: DOMNode) -> bool | None:
+    def state(self, app: App[Any], node: Entity) -> bool | None:
         """Whether the key works now for the node that declares this binding.
 
         Returns:
@@ -169,7 +169,7 @@ class Binding(KeyPreference):
         """
         return app._check_action_state(self.action, node)
 
-    async def run(self, app: App[Any], node: DOMNode) -> bool:
+    async def run(self, app: App[Any], node: Entity) -> bool:
         """Do what the key is bound to, for the node that declares this binding.
 
         Returns:
@@ -177,11 +177,11 @@ class Binding(KeyPreference):
         """
         return await app.run_action(self.action, node)
 
-    def edit(self, node: DOMNode, event: Key) -> bool:
+    def edit(self, node: Entity, event: Key) -> bool:
         """Ordinary bindings run through application dispatch, after text handling."""
         return False
 
-    async def run_before_text(self, app: App[object], node: DOMNode, event: Key, target: Widget) -> bool:
+    async def run_before_text(self, app: App[object], node: Entity, event: Key, target: Widget) -> bool:
         """A configured arrow alias keeps its native action, before type-to-search."""
         return await self.run(app, node)
 
@@ -263,13 +263,13 @@ class CallBinding(Binding):
     """Called with the declaring node: `True` if the key works now, `None` to
     show it disabled, `False` to neither show nor run it."""
 
-    def state(self, app: App[Any], node: DOMNode) -> bool | None:
+    def state(self, app: App[Any], node: Entity) -> bool | None:
         return self.available(node)
 
-    def call(self, node: DOMNode) -> object:
+    def call(self, node: Entity) -> object:
         return invoke_sync(self.action, node)
 
-    async def run(self, app: App[Any], node: DOMNode) -> bool:
+    async def run(self, app: App[Any], node: Entity) -> bool:
         if not self.state(app, node):
             return False
         try:
@@ -314,7 +314,7 @@ class ModeBinding(SharedKeyPreference, CallBinding, KeyInvocation):
             return ()
         return super().for_mode(mode)
 
-    def state(self, app: App[object], node: DOMNode) -> bool | None:
+    def state(self, app: App[object], node: Entity) -> bool | None:
         if self.mode not in node.key_mode.__mro__:
             return False
         return super().state(app, node)
@@ -338,7 +338,7 @@ class MethodBinding(ModeBinding):
     @classmethod
     def declare(
         cls, *keys: str, selecting: tuple[str, ...] = (), description: str = "",
-        priority: bool = False, available: Callable[[DOMNode], bool | None] = _always,
+        priority: bool = False, available: Callable[[Entity], bool | None] = _always,
         show: bool = False,
     ) -> Callable[[Callable[..., object]], MethodBinding]:
         def declared(method: Callable[..., object]) -> MethodBinding:
@@ -361,7 +361,7 @@ class MethodBinding(ModeBinding):
     def __get__(self, instance: object, owner: type) -> Callable[..., object]:
         return self.action.__get__(instance, owner)
 
-    def __set_name__(self, owner: type[DOMNode], name: str) -> None:
+    def __set_name__(self, owner: type[Entity], name: str) -> None:
         owner._declared_key_bindings = (
             *owner.__dict__.get("_declared_key_bindings", ()), self,
             *(SelectingMethodBinding(key=key, action=self.action, mode=self.mode,
@@ -376,15 +376,15 @@ class MethodBinding(ModeBinding):
     def engine_boundary(self, editor: TextArea) -> bool:
         return editor.before_engine_input(self.action)
 
-    def call(self, node: DOMNode) -> object:
+    def call(self, node: Entity) -> object:
         return invoke_sync(getattr(node, self.action.__name__), *self.arguments())
 
-    def state(self, app: App[object], node: DOMNode) -> bool | None:
+    def state(self, app: App[object], node: Entity) -> bool | None:
         if not super().state(app, node):
             return False
         return node.check_action(self.action.__name__.removeprefix("action_"), self.arguments())
 
-    async def run_before_text(self, app: App[object], node: DOMNode, event: Key, target: Widget) -> bool:
+    async def run_before_text(self, app: App[object], node: Entity, event: Key, target: Widget) -> bool:
         """The native editor, not an earlier dispatch phase, owns this actual Key.
 
         Forward it once along the ordinary path so pending operators, native
@@ -393,7 +393,7 @@ class MethodBinding(ModeBinding):
         target._forward_event(event)
         return True
 
-    def edit(self, node: DOMNode, event: Key) -> bool:
+    def edit(self, node: Entity, event: Key) -> bool:
         # Only explicit overrides take printable input, and never from a control
         # that is taking text. Native non-text keys use this same call while the
         # original prefix still owns its state.
@@ -417,7 +417,7 @@ class SelectingMethodBinding(MethodBinding):
         return f"{super().key_identity()}:{self.qualified(type(self))}"
 
 
-NodeT = TypeVar("NodeT", bound="DOMNode", contravariant=True)
+NodeT = TypeVar("NodeT", bound="Entity", contravariant=True)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -434,7 +434,7 @@ class CommandBinding(ModeBinding, Generic[NodeT]):
 class ActiveBinding(NamedTuple):
     """Information about an active binding (returned from [active_bindings][textual.screen.Screen.active_bindings])."""
 
-    node: DOMNode
+    node: Entity
     """The node where the binding is defined."""
     binding: Binding
     """The binding information."""

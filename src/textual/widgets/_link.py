@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from textual._on import on
 from textual.binding import MethodBinding
@@ -10,18 +58,11 @@ from textual.widgets import Static
 class Link(Static, can_focus=True):
     """A simple, clickable link that opens a URL."""
 
-    DEFAULT_CSS = """
-    Link {
-        width: auto;
-        height: auto;
-        min-height: 1;
-        color: $text-accent;
-        text-style: underline;
-        &:hover { color: $accent; }
-        &:focus { text-style: bold reverse; }
-        pointer: pointer;
-    }
-    """
+    hull_width = AUTO
+    hull_height = AUTO
+    hull_min_height = Scalar.from_number(1)
+    material = Material(ink=ForegroundColour, emphasis=UNDERLINE_STYLE)
+    focus_material = Material(emphasis=BOLD_STYLE + REVERSE_STYLE)
 
     """
     | Key(s) | Description |
@@ -40,7 +81,7 @@ class Link(Static, can_focus=True):
         tooltip: str | None = None,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """A link widget.
@@ -55,7 +96,7 @@ class Link(Static, can_focus=True):
             disabled: Whether the static is disabled or not.
         """
         super().__init__(
-            text, name=name, id=id, classes=classes, disabled=disabled, markup=False
+            text, name=name, id=id, disabled=disabled, markup=False
         )
         self.set_reactive(Link.text, text)
         self.set_reactive(Link.url, text if url is None else url)

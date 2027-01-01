@@ -1,4 +1,53 @@
 from __future__ import annotations
+from textual.engine.clock import FrameTick, KinematicTrack, SNAP_OUT_CURVE
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from dataclasses import dataclass
 from typing import ClassVar
@@ -13,7 +62,7 @@ from textual.await_complete import AwaitComplete
 from textual.navigation import MovesHorizontalCursor
 from textual.containers import Container, Horizontal, Vertical
 from textual.content import Content, ContentText
-from textual.css.query import NoMatches
+from textual.engine.query import NoMatches
 from textual.events import Mount
 from textual.geometry import Offset
 from textual.message import Message
@@ -28,24 +77,10 @@ from textual._on import on
 class Underline(Widget):
     """The animated underline beneath tabs."""
 
-    DEFAULT_CSS = """
-    Underline {
-        width: 1fr;
-        height: 1;
-        & > .underline--bar {
-            color: $block-cursor-background;
-            background: $foreground 10%;
-        }        
-        &:ansi {            
-            & > .underline--bar {
-                color: $block-cursor-background;
-                background: $border-blurred;
-            }
-        }
-    }
-    """
+    hull_width = FILL
+    hull_height = Scalar.from_number(1)
+    part_materials = {'underline--bar': Material(surface=BlurredBorderColour, ink=BlockCursorBackgroundColour)}
 
-    COMPONENT_CLASSES = {"underline--bar"}
     """
     | Class | Description |
     | :- | :- |
@@ -55,6 +90,33 @@ class Underline(Widget):
     highlight_start = reactive(0)
     """First cell in highlight."""
     highlight_end = reactive(0)
+    _start_track: KinematicTrack | None = None
+    _end_track: KinematicTrack | None = None
+
+    def _retarget_bar(self, start: int, end: int, animate: bool) -> None:
+        if not animate or self.app.animation_level == "none":
+            self.highlight_start = start
+            self.highlight_end = end
+            return
+        now_ns = self.app.tick_clock.now_ns
+        if self._start_track is None:
+            self._start_track = KinematicTrack(origin=float(self.highlight_start), target=float(self.highlight_start))
+        if self._end_track is None:
+            self._end_track = KinematicTrack(origin=float(self.highlight_end), target=float(self.highlight_end))
+        self._start_track.retarget(float(start), now_ns, 0.15, SNAP_OUT_CURVE)
+        self._end_track.retarget(float(end), now_ns, 0.15, SNAP_OUT_CURVE)
+        self.app.tick_clock.enroll(self)
+
+    def step_tick(self, tick: FrameTick) -> bool:
+        still_scrolling = super().step_tick(tick)
+        active = False
+        if self._start_track is not None:
+            self.highlight_start = round(self._start_track.sample(tick.mono_ns))
+            active = active or self._start_track.is_active(tick.mono_ns)
+        if self._end_track is not None:
+            self.highlight_end = round(self._end_track.sample(tick.mono_ns))
+            active = active or self._end_track.is_active(tick.mono_ns)
+        return still_scrolling or active
     """Last cell (inclusive) in highlight."""
     show_highlight: reactive[bool] = reactive(True)
     """Flag to indicate if a highlight should be shown at all."""
@@ -97,38 +159,14 @@ class Underline(Widget):
 class Tab(Static):
     """A Widget to manage a single tab within a Tabs widget."""
 
-    DEFAULT_CSS = """
-    Tab {
-        width: auto;
-        height: 1;
-        padding: 0 1;
-        text-align: center;
-        color: $foreground 50%;
-        pointer: pointer;
-
-        &:ansi {
-            text-style: dim;
-            &.-active {
-                text-style: not dim bold;
-            }
-        }
-
-        
-        &:hover {
-            color: $foreground;
-        }
-        &:disabled {
-            color: $foreground 25%;
-        }
-
-        &.-active {
-            color: $foreground;
-        }
-        &.-hidden {
-            display: none;
-        }
-    }
-    """
+    hull_width = AUTO
+    hull_height = Scalar.from_number(1)
+    hull_padding = Spacing(0, 1, 0, 1)
+    hull_line_align = 'center'
+    hull_pointer = 'pointer'
+    material = Material(ink=ForegroundColour, ink_alpha=0.5)
+    hover_material = Material(ink=ForegroundColour)
+    disabled_material = Material(ink=ForegroundColour, ink_alpha=0.25)
 
     ALLOW_SELECT = False
 
@@ -163,12 +201,25 @@ class Tab(Static):
     class Relabelled(TabMessage):
         """A tab was relabelled."""
 
+    _is_active_tab: bool = False
+    selected_material = Material(ink=ForegroundColour, emphasis=BOLD_STYLE)
+
+    def _set_active_tab(self, active: bool) -> None:
+        self._is_active_tab = active
+        self.refresh_paint()
+
+    def interaction_flags(self) -> InteractionFlag:
+        flags = super().interaction_flags()
+        if self._is_active_tab:
+            flags |= InteractionFlag.SELECTED
+        return flags
+
     def __init__(
         self,
         label: ContentText,
         *,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialise a Tab.
@@ -179,7 +230,7 @@ class Tab(Static):
             classes: Space separated list of class names.
             disabled: Whether the tab is disabled or not.
         """
-        super().__init__(id=id, classes=classes, disabled=disabled)
+        super().__init__(id=id, disabled=disabled)
         self._label: Content
         # Setter takes Text or str
         self.label = Content.from_text(label)
@@ -219,36 +270,9 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
     UNDERLINE_DELAY: ClassVar[float] = 0.02
     """Seconds after a tab activates before its underline starts moving."""
 
-    DEFAULT_CSS = """
-    Tabs {
-        width: 100%;
-        height: 2;
-        &:focus {
-            .underline--bar {
-                background: $foreground 30%;
-            }
-            & .-active {
-                text-style: $block-cursor-text-style;
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;
-            }
-        }
-
-        & > #tabs-scroll {
-            overflow: hidden;
-        }
-
-        #tabs-list {
-            width: auto;
-        }
-        #tabs-list-bar, #tabs-list {
-            width: auto;
-            height: auto;
-            min-width: 100%;
-            overflow: hidden hidden;
-        }
-    }
-    """
+    hull_width = Scalar.parse('100%', Unit.WIDTH)
+    hull_height = Scalar.from_number(2)
+    part_materials = {'underline--bar': Material(surface=ForegroundColour, surface_alpha=0.3)}
 
     class TabError(Exception):
         """Exception raised when there is an error relating to tabs."""
@@ -338,7 +362,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         active: str | None = None,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ):
         """Construct a Tabs widget.
@@ -364,7 +388,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         super().__init__(
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
         self._tabs = add_tabs
@@ -385,7 +409,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
     @property
     def tab_count(self) -> int:
         """Total number of tabs."""
-        return len(self.query("#tabs-list > Tab"))
+        return len(self.get_widget_by_id("tabs-list").query_children(Tab))
 
     @property
     def _potentially_active_tabs(self) -> list[Tab]:
@@ -396,7 +420,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
         return [
             tab
-            for tab in self.query("#tabs-list > Tab").results(Tab)
+            for tab in self.get_widget_by_id("tabs-list").query_children(Tab)
             if ((not tab.disabled or tab is self.active_tab) and tab.display)
         ]
 
@@ -451,7 +475,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
 
         if isinstance(before, str):
             try:
-                before = self.query_one(f"#tabs-list > #{before}", Tab)
+                before = self.get_widget_by_id("tabs-list").get_child_by_id(before, Tab)
             except NoMatches:
                 raise self.TabError(
                     f"There is no tab with ID '{before}' to mount before"
@@ -463,7 +487,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
 
         if isinstance(after, str):
             try:
-                after = self.query_one(f"#tabs-list > #{after}", Tab)
+                after = self.get_widget_by_id("tabs-list").get_child_by_id(after, Tab)
             except NoMatches:
                 raise self.TabError(f"There is no tab with ID '{after}' to mount after")
         elif isinstance(after, Tab) and self not in after.walk_ancestors():
@@ -478,12 +502,12 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
             else self._auto_tab_id(tab)
         )
 
-        mount_await = self.query_one("#tabs-list").mount(
+        mount_await = self.get_widget_by_id("tabs-list").mount(
             tab_widget, before=before, after=after
         )
 
         if from_empty:
-            tab_widget.add_class("-active")
+            tab_widget._set_active_tab(True)
             activated_message = self.TabActivated(self, tab_widget)
 
             async def refresh_active() -> None:
@@ -515,7 +539,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         underline.highlight_end = 0
         self.post_message(self.Cleared(self))
         self.active = ""
-        return AwaitComplete(self.query("#tabs-list > Tab").remove())
+        return AwaitComplete(self.get_widget_by_id("tabs-list").query_children(Tab).remove())
 
     def get_tab(self, tab_id: str) -> Tab | None:
         """Get a tab from its ID.
@@ -527,7 +551,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
             The Tab instance, or `None` if no tab with the given ID.
         """
         try:
-            tab = self.query_one(f"#tabs-list > #{tab_id}", Tab)
+            tab = self.get_widget_by_id("tabs-list").get_child_by_id(tab_id, Tab)
         except NoMatches:
             return None
         return tab
@@ -548,11 +572,11 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
             remove_tab = tab_or_id
         else:
             try:
-                remove_tab = self.query_one(f"#tabs-list > #{tab_or_id}", Tab)
+                remove_tab = self.get_widget_by_id("tabs-list").get_child_by_id(tab_or_id, Tab)
             except NoMatches:
                 return AwaitComplete()
 
-        if remove_tab.has_class("-active"):
+        if remove_tab._is_active_tab:
             next_tab = self._next_active
         else:
             next_tab = None
@@ -560,7 +584,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         async def do_remove() -> None:
             """Perform the remove after refresh so the underline bar gets new positions."""
             await remove_tab.remove()
-            if not self.query("#tabs-list > Tab"):
+            if not self.get_widget_by_id("tabs-list").query_children(Tab):
                 self.active = ""
             elif next_tab is not None:
                 self.active = next_tab.id or ""
@@ -571,7 +595,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
 
     def validate_active(self, active: str) -> str:
         """Check id assigned to active attribute is a valid tab."""
-        if active and not self.query(f"#tabs-list > #{active}"):
+        if active and not any(t.id == active for t in self.get_widget_by_id("tabs-list").query_children(Tab)):
             raise ValueError(f"No Tab with id {active!r}")
         return active
 
@@ -579,7 +603,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
     def active_tab(self) -> Tab | None:
         """The currently active tab, or None if there are no active tabs."""
         try:
-            return self.query_one("#tabs-list Tab.-active", Tab)
+            return self.get_widget_by_id("tabs-list").query_children(Tab).where(lambda t: t._is_active_tab).first()
         except NoMatches:
             return None
 
@@ -590,7 +614,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
             self.active = self._first_active
         if not self.active:
             try:
-                tab = self.query("#tabs-list > Tab").first(Tab)
+                tab = self.get_widget_by_id("tabs-list").query_children(Tab).first(Tab)
             except NoMatches:
                 # Tabs are empty!
                 return
@@ -605,13 +629,14 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
 
     def watch_active(self, previously_active: str, active: str) -> None:
         """Handle a change to the active tab."""
-        self.query("#tabs-list > Tab.-active").remove_class("-active")
+        for _t in self.get_widget_by_id("tabs-list").query_children(Tab):
+                _t._set_active_tab(False)
         if active:
             try:
-                active_tab = self.query_one(f"#tabs-list > #{active}", Tab)
+                active_tab = self.get_widget_by_id("tabs-list").get_child_by_id(active, Tab)
             except NoMatches:
                 return
-            active_tab.add_class("-active")
+            active_tab._set_active_tab(True)
 
             self._highlight_active(animate=previously_active != "")
 
@@ -634,7 +659,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
         underline = self.query_one(Underline)
         try:
-            _active_tab = self.query_one("#tabs-list > Tab.-active")
+            _active_tab = self.get_widget_by_id("tabs-list").query_children(Tab).where(lambda t: t._is_active_tab).first()
         except NoMatches:
             underline.show_highlight = False
             underline.highlight_start = 0
@@ -649,7 +674,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
                     animate: animate the underline to its new position.
                 """
                 try:
-                    active_tab = self.query_one("#tabs-list > Tab.-active")
+                    active_tab = self.get_widget_by_id("tabs-list").query_children(Tab).where(lambda t: t._is_active_tab).first()
                 except NoMatches:
                     pass
                 else:
@@ -657,22 +682,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
                         active_tab.geometry.box_gutter
                     )
                     start, end = tab_region.column_span
-                    if animate:
-                        underline.animate(
-                            "highlight_start",
-                            start,
-                            duration=0.3,
-                            level="basic",
-                        )
-                        underline.animate(
-                            "highlight_end",
-                            end,
-                            duration=0.3,
-                            level="basic",
-                        )
-                    else:
-                        underline.highlight_start = start
-                        underline.highlight_end = end
+                    underline._retarget_bar(start, end, animate=animate)
 
             if animate and self.app.animation_level != "none":
                 self.set_timer(
@@ -695,8 +705,9 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         Args:
             tab: The Tab that was clicked.
         """
-        self.query("#tabs-list Tab.-active").remove_class("-active")
-        tab.add_class("-active")
+        for _t in self.get_widget_by_id("tabs-list").query_children(Tab):
+            _t._set_active_tab(False)
+        tab._set_active_tab(True)
         self.active = tab.id or ""
 
     @on(Underline.Clicked)
@@ -720,7 +731,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """Scroll the active tab into view."""
         if self.active_tab:
             try:
-                self.query_one("#tabs-scroll").scroll_to_center(
+                self.get_widget_by_id("tabs-scroll").scroll_to_center(
                     self.active_tab, force=True
                 )
             except NoMatches:
@@ -792,7 +803,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
 
         try:
-            tab_to_disable = self.query_one(f"#tabs-list > Tab#{tab_id}", Tab)
+            tab_to_disable = self.get_widget_by_id("tabs-list").get_child_by_id(tab_id, Tab)
         except NoMatches:
             raise self.TabError(
                 f"There is no tab with ID {tab_id!r} to disable."
@@ -815,7 +826,7 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
 
         try:
-            tab_to_enable = self.query_one(f"#tabs-list > Tab#{tab_id}", Tab)
+            tab_to_enable = self.get_widget_by_id("tabs-list").get_child_by_id(tab_id, Tab)
         except NoMatches:
             raise self.TabError(
                 f"There is no tab with ID {tab_id!r} to enable."
@@ -838,14 +849,14 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
 
         try:
-            tab_to_hide = self.query_one(f"#tabs-list > Tab#{tab_id}", Tab)
+            tab_to_hide = self.get_widget_by_id("tabs-list").get_child_by_id(tab_id, Tab)
         except NoMatches:
             raise self.TabError(f"There is no tab with ID {tab_id!r} to hide.")
 
-        if tab_to_hide.has_class("-active"):
+        if tab_to_hide._is_active_tab:
             next_tab = self._next_active
             self.active = next_tab.id or "" if next_tab else ""
-        tab_to_hide.add_class("-hidden")
+        (tab_to_hide.__setattr__("display", False))
         self.post_message(self.TabHidden(self, tab_to_hide).set_sender(self))
         self.call_after_refresh(self._highlight_active)
         return tab_to_hide
@@ -864,11 +875,11 @@ class Tabs(MovesHorizontalCursor, Widget, can_focus=True):
         """
 
         try:
-            tab_to_show = self.query_one(f"#tabs-list > Tab#{tab_id}", Tab)
+            tab_to_show = self.get_widget_by_id("tabs-list").get_child_by_id(tab_id, Tab)
         except NoMatches:
             raise self.TabError(f"There is no tab with ID {tab_id!r} to show.")
 
-        tab_to_show.remove_class("-hidden")
+        (tab_to_show.__setattr__("display", True))
         self.post_message(self.TabShown(self, tab_to_show).set_sender(self))
         if not self.active:
             self._activate_tab(tab_to_show)

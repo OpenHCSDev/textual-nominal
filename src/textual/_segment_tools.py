@@ -1,8 +1,8 @@
 """
 Tools for processing Segments, or lists of Segments.
 """
-
 from __future__ import annotations
+
 
 import re
 from functools import lru_cache
@@ -12,7 +12,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from textual._cells import cell_len
-from textual.css.types import AlignHorizontal, AlignVertical
+from textual.engine.scalars import AlignHorizontal, AlignVertical
 from textual.geometry import Size
 
 

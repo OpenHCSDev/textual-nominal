@@ -27,8 +27,8 @@ for name, triplet in sorted(COLOR_NAME_TO_RGB.items()):
 output = table
 ```
 """
-
 from __future__ import annotations
+
 
 import re
 from colorsys import hls_to_rgb, hsv_to_rgb, rgb_to_hls, rgb_to_hsv
@@ -44,8 +44,17 @@ from rich.terminal_theme import TerminalTheme
 from typing_extensions import Final
 
 from textual._color_constants import ANSI_COLORS, COLOR_NAME_TO_RGB
-from textual.css.scalar import percentage_string_to_float
-from textual.css.tokenize import CLOSE_BRACE, COMMA, DECIMAL, OPEN_BRACE, PERCENT
+def percentage_string_to_float(string: str) -> float:
+    stripped = string.strip()
+    if stripped.endswith("%"):
+        return clamp(float(stripped[:-1]) / 100.0, 0.0, 1.0)
+    return float(stripped)
+
+OPEN_BRACE = r"\(\s*"
+CLOSE_BRACE = r"\s*\)"
+COMMA = r"\s*,\s*"
+DECIMAL = r"-?\d+(?:\.\d+)?|-?\.\d+"
+PERCENT = r"-?(?:\d+(?:\.\d+)?|\.\d+)%"
 from textual.geometry import clamp
 from textual.suggestions import get_suggestion
 

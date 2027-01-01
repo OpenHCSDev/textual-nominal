@@ -6,8 +6,8 @@ Contains the widgets that manage Textual scrollbars.
     You will not typically need this for most apps.
 
 """
-
 from __future__ import annotations
+
 
 from math import ceil
 from typing import ClassVar, Type
@@ -181,6 +181,7 @@ class ScrollBarRender:
 
 @rich.repr.auto
 class ScrollBar(Widget):
+    is_system_overlay = True
     _paint_only_render = True
     renderer: ClassVar[Type[ScrollBarRender]] = ScrollBarRender
     """The class used for rendering scrollbars.
@@ -205,7 +206,7 @@ class ScrollBar(Widget):
     ```
     """
 
-    DEFAULT_CLASSES = "-textual-system"
+    is_system_overlay = True
 
     # Nothing to select in scrollbars
     ALLOW_SELECT = False
@@ -239,7 +240,7 @@ class ScrollBar(Widget):
 
     def render(self) -> RenderableType:
         assert self.parent is not None
-        styles = self.parent.styles
+        styles = self.parent.bound_material
         if self.grabbed:
             background = styles.scrollbar_background_active
             color = styles.scrollbar_color_active
@@ -254,7 +255,7 @@ class ScrollBar(Widget):
             background = base_background + background
         color = background + color
         scrollbar_style = Style.from_color(color.rich_color, background.rich_color)
-        if self.screen.styles.scrollbar_color.a == 0:
+        if self.screen.bound_material.scrollbar_color.a == 0:
             return self.renderer(vertical=self.vertical, style=scrollbar_style)
         return self._render_bar(scrollbar_style)
 
@@ -326,7 +327,7 @@ class ScrollBar(Widget):
     @on(events.MouseCapture)
     def _on_mouse_capture(self, event: events.MouseCapture) -> None:
         self.app._realtime_animation_begin()
-        self.styles.pointer = "grabbing"
+        self.hull.set_pointer("grabbing")
         if isinstance(self._parent, Widget):
             self._parent.release_anchor()
         self.grabbed = event.mouse_position
@@ -335,7 +336,7 @@ class ScrollBar(Widget):
     @on(events.MouseRelease)
     def _on_mouse_release(self, event: events.MouseRelease) -> None:
         self.app._realtime_animation_complete()
-        self.styles.pointer = "default"
+        self.hull.set_pointer("default")
         self.grabbed = None
         if self.vertical and isinstance(self.parent, Widget):
             self.parent._check_anchor()
@@ -376,6 +377,6 @@ class ScrollBarCorner(Widget):
 
     def render(self) -> Blank:
         assert self.parent is not None
-        styles = self.parent.styles
+        styles = self.parent.bound_material
         color = styles.scrollbar_corner_color
         return Blank(color)

@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from time import time
 from typing import TYPE_CHECKING
@@ -19,27 +67,18 @@ from textual._on import on
 class LoadingIndicator(Widget):
     """Display an animated loading indicator."""
 
-    DEFAULT_CSS = """
-    LoadingIndicator {
-        width: 100%;
-        height: 100%;
-        min-height: 1;
-        content-align: center middle;
-        color: $primary;
-        text-style: not reverse;
-    }
-    LoadingIndicator.-textual-loading-indicator {
-        layer: _loading;
-        background: $boost;
-        dock: top;
-    }
-    """
+    hull_width = Scalar.parse('100%', Unit.WIDTH)
+    hull_height = Scalar.parse('100%', Unit.HEIGHT)
+    hull_min_height = Scalar.from_number(1)
+    hull_content_align_horizontal = 'center'
+    hull_content_align_vertical = 'middle'
+    material = Material(ink=PrimaryColour, emphasis=REVERSE_STYLE)
 
     def __init__(
         self,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ):
         """Initialize a loading indicator.
@@ -50,7 +89,7 @@ class LoadingIndicator(Widget):
             classes: The CSS classes for the widget.
             disabled: Whether the widget is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
         self._start_time: float = 0.0
         """The time the loading indicator was mounted (a Unix timestamp)."""

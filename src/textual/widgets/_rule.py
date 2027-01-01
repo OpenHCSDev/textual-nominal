@@ -1,4 +1,52 @@
 from __future__ import annotations
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from typing import Iterable
 
@@ -8,7 +56,6 @@ from rich.style import Style
 from typing_extensions import Literal
 
 from textual.app import RenderResult
-from textual.css._error_tools import friendly_list
 from textual.geometry import Size
 from textual.reactive import Reactive, reactive
 from textual.widget import Widget
@@ -110,23 +157,7 @@ class VerticalRuleRenderable:
 class Rule(Widget, can_focus=False):
     """A rule widget to separate content, similar to a `<hr>` HTML tag."""
 
-    DEFAULT_CSS = """
-    Rule {
-        color: $secondary;
-    }
-
-    Rule.-horizontal {
-        height: 1;
-        margin: 1 0;
-        width: 1fr;      
-    }
-
-    Rule.-vertical {
-        width: 1;
-        margin: 0 2;
-        height: 1fr;
-    }
-    """
+    material = Material(ink=SecondaryColour)
 
     orientation: Reactive[RuleOrientation] = reactive[RuleOrientation]("horizontal")
     """The orientation of the rule."""
@@ -141,7 +172,7 @@ class Rule(Widget, can_focus=False):
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialize a rule widget.
@@ -154,7 +185,7 @@ class Rule(Widget, can_focus=False):
             classes: The CSS classes of the widget.
             disabled: Whether the widget is disabled or not.
         """
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
         self.orientation = orientation
         self.line_style = line_style
         self.expand = True
@@ -174,26 +205,26 @@ class Rule(Widget, can_focus=False):
             )
         else:
             raise InvalidRuleOrientation(
-                f"Valid rule orientations are {friendly_list(_VALID_RULE_ORIENTATIONS)}"
+                f"Valid rule orientations are {', '.join(repr(o) for o in sorted(_VALID_RULE_ORIENTATIONS))}"
             )
 
     def watch_orientation(
         self, old_orientation: RuleOrientation, orientation: RuleOrientation
     ) -> None:
-        self.remove_class(f"-{old_orientation}")
-        self.add_class(f"-{orientation}")
+        self.refresh_paint()
+        self.refresh_paint()
 
     def validate_orientation(self, orientation: RuleOrientation) -> RuleOrientation:
         if orientation not in _VALID_RULE_ORIENTATIONS:
             raise InvalidRuleOrientation(
-                f"Valid rule orientations are {friendly_list(_VALID_RULE_ORIENTATIONS)}"
+                f"Valid rule orientations are {', '.join(repr(o) for o in sorted(_VALID_RULE_ORIENTATIONS))}"
             )
         return orientation
 
     def validate_line_style(self, style: LineStyle) -> LineStyle:
         if style not in _VALID_LINE_STYLES:
             raise InvalidLineStyle(
-                f"Valid rule line styles are {friendly_list(_VALID_LINE_STYLES)}"
+                f"Valid rule line styles are {', '.join(repr(s) for s in sorted(_VALID_LINE_STYLES))}"
             )
         return style
 
@@ -213,7 +244,7 @@ class Rule(Widget, can_focus=False):
         line_style: LineStyle = "solid",
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> Rule:
         """Utility constructor for creating a horizontal rule.
@@ -233,7 +264,7 @@ class Rule(Widget, can_focus=False):
             line_style=line_style,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )
 
@@ -243,7 +274,7 @@ class Rule(Widget, can_focus=False):
         line_style: LineStyle = "solid",
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> Rule:
         """Utility constructor for creating a vertical rule.
@@ -263,6 +294,6 @@ class Rule(Widget, can_focus=False):
             line_style=line_style,
             name=name,
             id=id,
-            classes=classes,
+            
             disabled=disabled,
         )

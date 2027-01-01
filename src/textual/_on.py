@@ -1,36 +1,33 @@
+"""Nominal C3 message route declarations (@on)."""
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import update_wrapper
-from typing import TYPE_CHECKING, Callable, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
-from textual.css.match import match
-from textual.css.model import SelectorSet
-from textual.css.parse import parse_selectors
-from textual.css.tokenizer import TokenError
+from textual.engine.query import require_nominal_entity_type
 from textual.message import Message
 
 if TYPE_CHECKING:
+    from textual.engine.entity import Entity
     from textual.message_pump import MessagePump
 
 DecoratedType = TypeVar("DecoratedType")
 
 
 class OnDecoratorError(Exception):
-    """Errors related to the `on` decorator.
-
-    Typically raised at import time as an early warning system.
-    """
+    """Raised when an @on declaration references a message lacking a control carrier."""
 
 
 class OnNoWidget(Exception):
-    """A selector was applied to an attribute that isn't a widget."""
+    """Raised when an @on target attribute resolves to a non-Entity object."""
 
 
 @dataclass(frozen=True, slots=True)
 class MessageDeclaration:
-    """One unfiltered message-type declaration on a handler."""
+    """Unfiltered message-type route declaration."""
 
     message_type: type[Message]
 
@@ -39,54 +36,55 @@ class MessageDeclaration:
 
 
 @dataclass(frozen=True, slots=True)
-class SelectorDeclaration(MessageDeclaration):
-    """A declaration whose widget predicates remain live at delivery."""
+class NominalSenderDeclaration(MessageDeclaration):
+    """Nominal C3 subtype predicate over message attributes (such as `control`)."""
 
-    selectors: Mapping[str, tuple[SelectorSet, ...]]
+    targets: Mapping[str, type[Entity]]
 
     def matches(self, message: Message) -> bool:
         if not message._sender:
             return False
-        # Only selector matching acquires the widget boundary.
-        from textual.widget import Widget
+        from textual.engine.entity import Entity
 
-        for attribute, selector in self.selectors.items():
-            node = getattr(message, attribute)
+        for attribute, expected_type in self.targets.items():
+            node = getattr(message, attribute, None)
             if node is None:
                 return False
-            if not isinstance(node, Widget):
+            if not isinstance(node, Entity):
                 raise OnNoWidget(
-                    f"on decorator can't match against {attribute!r} as it is not a widget."
+                    f"@on decorator cannot match attribute {attribute!r} on non-Entity {node!r}"
                 )
-            if not match(selector, node):
+            if not isinstance(node, expected_type):
                 return False
         return True
 
 
 class MessageHandler:
-    """A method's declared message routes; binding remains the method's work."""
+    """Method wrapper carrying declared nominal message routes."""
 
-    def __init__(self, method: Callable) -> None:
+    def __init__(self, method: Callable[..., object]) -> None:
         self.method = method
         self.declarations: list[MessageDeclaration] = []
         update_wrapper(self, method)
 
-    def __get__(self, instance, owner=None):
+    def __get__(self, instance: object, owner: type | None = None) -> object:
         return self.method.__get__(instance, owner)
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: object, **kwargs: object) -> object:
         return self.method(*args, **kwargs)
 
 
 @dataclass(frozen=True, slots=True)
 class MessageRoute:
-    """A declaring scope's reference to a method and one of its declarations."""
+    """Declaring scope reference to a handler and one of its message declarations."""
 
     handler: MessageHandler
     declaration: MessageDeclaration
 
     def method_for(self, receiver: MessagePump, owner: type) -> Callable[..., object]:
-        return cast(Callable[..., object], self.handler.__get__(receiver, owner))
+        bound = self.handler.__get__(receiver, owner)
+        assert callable(bound)
+        return bound
 
     def bound_for(self, receiver: MessagePump, owner: type) -> BoundMessageRoute:
         return BoundMessageRoute(
@@ -96,7 +94,7 @@ class MessageRoute:
 
 @dataclass(frozen=True, slots=True)
 class BoundMessageRoute(MessageRoute):
-    """A receiver-owned binding; declaration predicates are not cached."""
+    """Receiver-bound route entry."""
 
     bound_method: Callable[..., object]
 
@@ -106,7 +104,7 @@ class BoundMessageRoute(MessageRoute):
 
 @dataclass(frozen=True)
 class DispatchScope:
-    """One C3 declaring scope; a scope with no handlers declares no routes."""
+    """One C3 declaring class scope."""
 
     owner: type
 
@@ -116,22 +114,19 @@ class DispatchScope:
     def bound_for(self, receiver: MessagePump, message_type: type[Message]) -> BoundScope:
         return BoundScope(
             self.owner,
-            tuple(route.bound_for(receiver, self.owner)
-                  for route in self.routes_for(message_type)),
+            tuple(route.bound_for(receiver, self.owner) for route in self.routes_for(message_type)),
         )
 
 
 @dataclass(frozen=True)
 class ClassScope(DispatchScope):
-    """A class scope's declared handlers, looked up by message type."""
+    """Declared handlers on one class scope indexed by message type."""
 
     declarations: Mapping[type[Message], tuple[MessageRoute, ...]]
 
     @classmethod
     def for_class(cls, owner: type) -> ClassScope | None:
         declarations: dict[type[Message], list[MessageRoute]] = {}
-        # A Python class dictionary is foreign until decoded here. The
-        # resulting scopes carry their capabilities, not another kind flag.
         for value in owner.__dict__.values():
             if isinstance(value, MessageHandler):
                 for declaration in value.declarations:
@@ -152,7 +147,7 @@ class ClassScope(DispatchScope):
 
 @dataclass(frozen=True)
 class BoundScope(DispatchScope):
-    """A declared-only candidate sequence bound to one receiving pump."""
+    """Candidate routes bound to one receiving message pump."""
 
     routes: tuple[MessageRoute, ...]
 
@@ -161,71 +156,40 @@ class BoundScope(DispatchScope):
 
 
 def on(
-    message_type: type[Message], selector: str | None = None, **kwargs: str
+    message_type: type[Message],
+    sender_type: type[Entity] | None = None,
+    **attribute_types: type[Entity],
 ) -> Callable[[DecoratedType], DecoratedType]:
-    """Decorator to declare that the method is a message handler.
+    """Declare a message handler with optional nominal C3 sender type filtering.
 
-    The decorator accepts an optional CSS selector that will be matched against a widget exposed by
-    a `control` property on the message.
-
-    Example:
-        ```python
-        # Handle the press of buttons with ID "#quit".
-        @on(Button.Pressed, "#quit")
-        def quit_button(self) -> None:
-            self.app.quit()
-        ```
-
-    Keyword arguments can be used to match additional selectors for attributes
-    listed in [`ALLOW_SELECTOR_MATCH`][textual.message.Message.ALLOW_SELECTOR_MATCH].
-
-    Example:
-        ```python
-        # Handle the activation of the tab "#home" within the `TabbedContent` "#tabs".
-        @on(TabbedContent.TabActivated, "#tabs", pane="#home")
-        def switch_to_home(self) -> None:
-            self.log("Switching back to the home tab.")
-            ...
-        ```
-
-    Args:
-        message_type: The message type (i.e. the class).
-        selector: An optional [selector](/guide/CSS#selectors). If supplied, the handler will only be called if `selector`
-            matches the widget from the `control` attribute of the message.
-        **kwargs: Additional selectors for other attributes of the message.
+    CSS selector strings fail loudly with TypeError.
     """
-
-    selectors: dict[str, str] = {}
-    if selector is not None:
-        selectors["control"] = selector
-    if kwargs:
-        selectors.update(kwargs)
-
-    parsed_selectors: dict[str, tuple[SelectorSet, ...]] = {}
-    for attribute, css_selector in selectors.items():
-        if attribute == "control":
-            if message_type.control == Message.control:
-                raise OnDecoratorError(
-                    "The message class must have a 'control' to match with the on decorator"
-                )
-        elif attribute not in message_type.ALLOW_SELECTOR_MATCH:
+    targets: dict[str, type[Entity]] = {}
+    if sender_type is not None:
+        checked = require_nominal_entity_type(sender_type, "@on")
+        if message_type.control == Message.control:
             raise OnDecoratorError(
-                f"The attribute {attribute!r} can't be matched; have you added it to "
-                + f"{message_type.__name__}.ALLOW_SELECTOR_MATCH?"
+                f"{message_type.__name__} defines no 'control' property to filter with @on"
             )
-        try:
-            parsed_selectors[attribute] = parse_selectors(css_selector)
-        except TokenError:
+        targets["control"] = checked
+    for attribute, expected in attribute_types.items():
+        checked_attr = require_nominal_entity_type(expected, f"@on({attribute}=...)")
+        if attribute not in message_type.ALLOW_SELECTOR_MATCH:
             raise OnDecoratorError(
-                f"Unable to parse selector {css_selector!r} for {attribute}; check for syntax errors"
-            ) from None
+                f"Attribute {attribute!r} is not declared in {message_type.__name__}.ALLOW_SELECTOR_MATCH"
+            )
+        targets[attribute] = checked_attr
 
     def decorator(method: DecoratedType) -> DecoratedType:
-        """Compose routes on their declaration, not optional function attributes."""
-        handler = method if isinstance(method, MessageHandler) else MessageHandler(cast(Callable, method))
-        declaration = (
-            SelectorDeclaration(message_type, parsed_selectors)
-            if parsed_selectors else MessageDeclaration(message_type)
+        if isinstance(method, MessageHandler):
+            handler = method
+        else:
+            assert callable(method)
+            handler = MessageHandler(method)
+        declaration: MessageDeclaration = (
+            NominalSenderDeclaration(message_type, targets)
+            if targets
+            else MessageDeclaration(message_type)
         )
         handler.declarations.append(declaration)
         return cast(DecoratedType, handler)

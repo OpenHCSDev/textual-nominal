@@ -1,6 +1,54 @@
 """Provides a tree widget."""
-
 from __future__ import annotations
+
+from ui_theme.scheme import (
+    AccentColour,
+    BackgroundColour,
+    BlockCursorBackgroundColour,
+    BlockCursorForegroundColour,
+    BlockHoverBackgroundColour,
+    BlurredBorderColour,
+    BoostColour,
+    BorderColour,
+    ButtonForegroundColour,
+    ErrorColour,
+    FooterBackgroundColour,
+    FooterDescriptionForegroundColour,
+    FooterKeyForegroundColour,
+    ForegroundColour,
+    ForegroundMutedColour,
+    InputCursorBackgroundColour,
+    InputCursorForegroundColour,
+    InputSelectionBackgroundColour,
+    InputSelectionForegroundColour,
+    MutedColour,
+    PanelColour,
+    PrimaryColour,
+    RuleColour,
+    SecondaryColour,
+    SuccessColour,
+    SurfaceColour,
+    SurfaceHoverColour,
+    WarningColour,
+)
+from textual.color import TRANSPARENT, Color
+from textual.engine.hull import AUTO, FILL
+from textual.engine.material import (
+    BOLD_STYLE,
+    BorderSpec,
+    DIM_STYLE,
+    EMPTY_MATERIAL,
+    ITALIC_STYLE,
+    InteractionFlag,
+    Material,
+    NO_BORDER,
+    REVERSE_STYLE,
+    STRIKE_STYLE,
+    UNDERLINE_STYLE,
+)
+from textual.engine.scalars import Scalar, Unit
+from textual.geometry import Spacing
+
 
 from dataclasses import dataclass
 from sys import maxsize
@@ -613,15 +661,8 @@ class Tree(MovesCursor, Generic[TreeDataType], ScrollView, can_focus=True,
 
     ALLOW_SELECT = False
 
-    COMPONENT_CLASSES: ClassVar[set[str]] = {
-        "tree--cursor",
-        "tree--guides",
-        "tree--guides-hover",
-        "tree--guides-selected",
-        "tree--highlight",
-        "tree--highlight-line",
-        "tree--label",
-    }
+    material = Material(surface=SurfaceColour, ink=ForegroundColour)
+    part_materials = {'tree--cursor': Material(surface=BlockCursorBackgroundColour, ink=BlockCursorForegroundColour), 'tree--guides': Material(ink=PrimaryColour), 'tree--guides-hover': Material(ink=BlockCursorBackgroundColour), 'tree--guides-selected': Material(ink=BlockCursorBackgroundColour), 'tree--highlight': EMPTY_MATERIAL, 'tree--highlight-line': Material(surface=BlockHoverBackgroundColour), 'tree--label': EMPTY_MATERIAL}
     """
     | Class | Description |
     | :- | :- |
@@ -634,74 +675,6 @@ class Tree(MovesCursor, Generic[TreeDataType], ScrollView, can_focus=True,
     | `tree--label` | Targets the (text) labels of the items. |
     """
 
-    DEFAULT_CSS = """
-    Tree {
-        background: $surface;
-        color: $foreground;
-
-        & > .tree--label {}
-        & > .tree--guides {
-            color: $surface-lighten-2;
-        }
-        & > .tree--guides-hover {
-            color: $surface-lighten-2;
-        }
-        & > .tree--guides-selected {
-            color: $block-cursor-blurred-background;
-        }
-        & > .tree--cursor {
-            text-style: $block-cursor-blurred-text-style;
-            background: $block-cursor-blurred-background;
-        }
-        & > .tree--highlight {}
-        & > .tree--highlight-line {
-            background: $block-hover-background;
-        }
-
-        &:focus {
-            background-tint: $foreground 5%;
-            & > .tree--cursor {
-                color: $block-cursor-foreground;
-                background: $block-cursor-background;
-                text-style: $block-cursor-text-style;
-            }
-            & > .tree--guides {
-                color: $surface-lighten-3;
-            }
-            & > .tree--guides-hover {
-                color: $surface-lighten-3;
-            }
-            & > .tree--guides-selected {
-                color: $block-cursor-background;
-            }
-        }
-
-        &:light {
-            /* In light mode the guides are darker*/
-            & > .tree--guides {
-                color: $surface-darken-1;
-            }
-            & > .tree--guides-hover {
-                color: $block-cursor-background;
-            }
-            & > .tree--guides-selected {
-                color: $block-cursor-background;
-            }
-        }
-
-
-    }
-    Tree:ansi {
-        color: ansi_default;
-        & > .tree--guides {
-            color: $ansi-background;
-        }
-        &:nocolor > .tree--cursor{
-            text-style: reverse;
-        }        
-    }
-    
-    """
 
     show_root = reactive(True)
     """Show the root of the tree."""
@@ -814,7 +787,7 @@ class Tree(MovesCursor, Generic[TreeDataType], ScrollView, can_focus=True,
         *,
         name: str | None = None,
         id: str | None = None,
-        classes: str | None = None,
+        
         disabled: bool = False,
     ) -> None:
         """Initialise a Tree.
@@ -839,7 +812,7 @@ class Tree(MovesCursor, Generic[TreeDataType], ScrollView, can_focus=True,
         self._tree_lines_cached: list[_TreeLine[TreeDataType]] | None = None
         self._cursor_node: TreeNode[TreeDataType] | None = None
 
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
+        super().__init__(name=name, id=id, disabled=disabled)
 
     def add_json(self, json_data: object, node: TreeNode | None = None) -> None:
         """Adds JSON data to a node.
@@ -1354,7 +1327,7 @@ class Tree(MovesCursor, Generic[TreeDataType], ScrollView, can_focus=True,
                 self.cursor_line = -1
 
     def render_lines(self, crop: Region) -> list[Strip]:
-        self._pseudo_class_state = self.get_pseudo_class_state()
+        self._pseudo_class_state = self.interaction_flags()
         return super().render_lines(crop)
 
     def render_line(self, y: int, paint: PaintState) -> Strip:
