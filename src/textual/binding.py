@@ -31,7 +31,7 @@ from textual._callback import invoke, invoke_sync
 from textual.actions import SkipAction
 from formbridge.key_declarations import (
     DeclaredKey,
-    KeyDeclaration,
+    Key as DeclaredActionKey,
     KeyInvocation,
     KeymapClaim,
     KeyPreference,
@@ -424,7 +424,7 @@ NodeT = TypeVar("NodeT", bound="DOMNode", contravariant=True)
 class CommandBinding(ModeBinding, Generic[NodeT]):
     """The callable is the command itself, including its invocation identity."""
 
-    action: KeyDeclaration[NodeT]
+    action: DeclaredActionKey[NodeT]
 
     @property
     def invocation(self) -> KeyInvocation:
